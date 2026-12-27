@@ -3,7 +3,7 @@ mncs 0.18;
 // Native property suite for the mncs-tui framework core.
 //
 // The focused-tests example predicates pin hand-picked values through
-// experiment corpora (see .github/workflows/corpus/focused.json). These
+// experiment corpora (see tests/corpora/focused.json). These
 // tests pin the LAWS over the same vocabulary: regression-net coverage,
 // space conservation under the solver, clipping containment, focus
 // traversal totality, and list-selection bounds. See

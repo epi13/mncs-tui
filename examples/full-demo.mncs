@@ -36,7 +36,8 @@ fn make_widgets(demo: DemoLayout) -> (result: WidgetTree) {
 fn render_demo(demo: DemoLayout) -> (result: Frame) {
     let tree: WidgetTree = make_widgets(demo);
     let nav_frame: Frame = widget_frame(tree.second, 65);
-    return nav_frame;
+    // Widget cells use window coordinates. Keep both diff inputs on that canvas.
+    return Frame { width: demo.window.size.columns, height: demo.window.size.rows, first: nav_frame.first, second: nav_frame.second, third: nav_frame.third, fourth: nav_frame.fourth };
 }
 
 fn diff_demo(old_frame: Frame, new_frame: Frame) -> (result: Damage) {

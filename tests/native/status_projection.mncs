@@ -73,3 +73,10 @@ test selection_navigation() -> (result: TestResult) {
     let empty: i64 = board.move_selection(0, 0, true);
     return from_assertion(equals_bool(true, down == 2 && clamped == 3 && up == 0 && empty == 0, 8109));
 }
+
+test snapshot_observations() -> (result: TestResult) {
+    let missing: bool = board.observation_code(false, true, true, 0) == 2 && board.observation_code(true, false, true, 0) == 2;
+    let incomplete: bool = board.observation_code(true, true, true, 1) == 2 && board.observation_code(true, true, true, 0 - 1) == 2;
+    let known: bool = board.observation_code(true, true, false, 0) == 1 && board.observation_code(true, true, true, 0) == 0;
+    return from_assertion(equals_bool(true, missing && incomplete && known, 8110));
+}

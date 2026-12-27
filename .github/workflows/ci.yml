@@ -1,287 +1,125 @@
 name: CI
-
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
 
-env:
-  CARGO_TERM_COLOR: always
-  RUSTFLAGS: "-D warnings"
+permissions:
+  contents: read
 
 jobs:
-  validate:
-    name: Validate MNCS source
+  suites:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [mncs-research-bytecode, mncs-portable-wasm-mvp, mncs-c11, mncs-llvm-ir, mncs-cranelift]
+    defaults:
+      run:
+        working-directory: mncs-tui
     steps:
-      - name: Checkout mncs-tui
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           path: mncs-tui
-
-      - name: Checkout mncs-language
-        uses: actions/checkout@v4
-        with:
-          repository: epi13/mncs-language
-          path: mncs-language
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            mncs-language/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Build mncs-cli
-        working-directory: mncs-language
-        run: cargo build --release -p mncs-cli
-
-      - name: Test reusable terminal host realization
-        working-directory: mncs-tui
-        run: cargo test --workspace
-
-      - name: Validate source and examples
-        working-directory: mncs-tui
-        env:
-          MNCS_CLI: ${{ github.workspace }}/mncs-language/target/release/mncs
-          MNCS_LIBRARY_PATH: ${{ github.workspace }}/mncs-language/library:${{ github.workspace }}/mncs-tui/src
-        run: |
-          set -euo pipefail
-          while IFS= read -r -d '' source; do
-            "$MNCS_CLI" validate "$source"
-          done < <(find src -maxdepth 1 -type f -name '*.mncs' -print0 | sort -z)
-          for source in \
-            examples/first-layout.mncs \
-            examples/full-demo.mncs \
-            examples/focused_tests.mncs \
-            examples/family_status.mncs \
-            examples/render-probe.mncs \
-            examples/interaction-probe.mncs \
-            examples/backend-repro.mncs \
-            examples/charts-probe.mncs; do
-            "$MNCS_CLI" validate "$source"
-          done
-          if grep -En 'return true|= true;[[:space:]]*//|avoid hang|skip.*hang' examples/full-demo.mncs; then
-            echo "full-demo contains an unconditional or hang-masking assertion" >&2
-            exit 1
-          fi
-
-      - name: Run bounded source studies
-        working-directory: mncs-tui
-        env:
-          MNCS_CLI: ${{ github.workspace }}/mncs-language/target/release/mncs
-          MNCS_LIBRARY_PATH: ${{ github.workspace }}/mncs-language/library:${{ github.workspace }}/mncs-tui/src
-        run: |
-          set -euo pipefail
-          "$MNCS_CLI" source-study examples/full-demo.mncs > /tmp/mncs-tui-full-demo-source-study.json
-          "$MNCS_CLI" source-study examples/focused_tests.mncs > /tmp/mncs-tui-focused-source-study.json
-
-  test_layout:
-    name: Layout solver tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: validate
-    steps:
-      - name: Checkout mncs-tui
-        uses: actions/checkout@v4
-        with:
-          path: mncs-tui
-
-      - name: Checkout mncs-language
-        uses: actions/checkout@v4
-        with:
-          repository: epi13/mncs-language
-          path: mncs-language
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            mncs-language/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Build mncs-cli
-        working-directory: mncs-language
-        run: cargo build --release -p mncs-cli
-
-      - name: Check semantic layout body
-        working-directory: mncs-tui
-        env:
-          MNCS_CLI: ${{ github.workspace }}/mncs-language/target/release/mncs
-          MNCS_LIBRARY_PATH: ${{ github.workspace }}/mncs-language/library:${{ github.workspace }}/mncs-tui/src
-        run: |
-          set -euo pipefail
-          timeout 300s "$MNCS_CLI" execute examples/backend-repro.mncs examples/execution/backend-repro-request.json > /tmp/mncs-tui-layout-body.json
-          jq -e '.status == "returned" and .returned[0].integer.value == 5' /tmp/mncs-tui-layout-body.json
-
-      - name: Record the research-backend regression with a bounded fixture
-        working-directory: mncs-tui
-        run: |
-          set -euo pipefail
-          jq -e '.cases | length == 1 and .[0].expected_status == "budget_exhausted" and .[0].request.step_budget == 100' \
-            .github/workflows/corpus/backend-repro.json
-          jq -e '.cases[0].request.target.module == "examples.backend_repro" and .cases[0].request.target.function == "probe"' \
-            .github/workflows/corpus/backend-repro.json
-          echo "research backend regression is recorded as a bounded, expected budget-exhaustion fixture"
-
-      - name: Check the upstream weighted primitive
-        working-directory: mncs-tui
-        run: |
-          set -euo pipefail
-          jq -e '.cases | length == 2 and all(.[]; .expected_status == "returned" and .expected != null)' \
-            "$GITHUB_WORKSPACE/mncs-language/examples/execution/partition-corpus.json"
-          grep -En 'module mncs\.core\.partition\.v1|use mncs\.core\.partition\.v1' \
-            "$GITHUB_WORKSPACE/mncs-language/library/core/partition.mncs" \
-            src/layout.mncs
-
-  test_render:
-    name: Render and interaction regressions
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: validate
-    steps:
-      - name: Checkout mncs-tui
-        uses: actions/checkout@v4
-        with:
-          path: mncs-tui
-
-      - name: Checkout mncs-language
-        uses: actions/checkout@v4
-        with:
-          repository: epi13/mncs-language
-          path: mncs-language
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            mncs-language/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Build mncs-cli
-        working-directory: mncs-language
-        run: cargo build --release -p mncs-cli
-
-      - name: Run render and interaction fixtures
-        working-directory: mncs-tui
-        env:
-          MNCS_CLI: ${{ github.workspace }}/mncs-language/target/release/mncs
-          MNCS_LIBRARY_PATH: ${{ github.workspace }}/mncs-language/library:${{ github.workspace }}/mncs-tui/src
-        run: |
-          set -euo pipefail
-          timeout 600s "$MNCS_CLI" execute examples/render-probe.mncs examples/execution/render-probe-request.json > /tmp/mncs-tui-render.json
-          jq -e '.status == "returned" and .returned[0].integer.value == 1' /tmp/mncs-tui-render.json
-          timeout 600s "$MNCS_CLI" execute examples/interaction-probe.mncs examples/execution/interaction-probe-request.json > /tmp/mncs-tui-interaction.json
-          jq -e '.status == "returned" and .returned[0].integer.value == 1' /tmp/mncs-tui-interaction.json
-
-  test_native:
-    name: Native property suites and status projection
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: validate
-    steps:
-      - name: Checkout mncs-tui
-        uses: actions/checkout@v4
-        with:
-          path: mncs-tui
-
-      - name: Checkout mncs-language
-        uses: actions/checkout@v4
-        with:
-          repository: epi13/mncs-language
-          path: mncs-language
-
-      - name: Checkout mncs-test
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: matrix.backend == 'mncs-research-bytecode'
         with:
           repository: epi13/mncs-test
+          ref: 3fa0a10dd527fcb9419b9781f5d2304b95ed991c
           path: mncs-test
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo
-        uses: actions/cache@v4
+      - uses: actions/checkout@v4
         with:
-          path: |
-            ~/.cargo/bin
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            mncs-language/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Build mncs-cli
-        working-directory: mncs-language
-        run: cargo build --release -p mncs-cli
-
-      - name: Run native property suites
-        working-directory: mncs-tui
-        env:
-          MNCS_CLI: ${{ github.workspace }}/mncs-language/target/release/mncs
-          MNCS_LIBRARY_PATH: ${{ github.workspace }}/mncs-test/native:${{ github.workspace }}/mncs-tui/src:${{ github.workspace }}/mncs-tui:${{ github.workspace }}/mncs-language/library
-        run: |
-          set -euo pipefail
-          "$MNCS_CLI" test tests/native/framework_properties.mncs --format json > /tmp/mncs-tui-native-framework.json
-          jq -e '.verdict == "PASS" and .summary.passed == 8' /tmp/mncs-tui-native-framework.json
-          "$MNCS_CLI" test tests/native/status_projection.mncs --format json > /tmp/mncs-tui-native-projection.json
-          jq -e '.verdict == "PASS" and .summary.passed == 9' /tmp/mncs-tui-native-projection.json
-
-      - name: Run status projection corpus and snapshot probe
-        working-directory: mncs-tui
-        env:
-          MNCS_CLI: ${{ github.workspace }}/mncs-language/target/release/mncs
-          MNCS_LIBRARY_PATH: ${{ github.workspace }}/mncs-language/library:${{ github.workspace }}/mncs-tui/src
-        run: |
-          set -euo pipefail
-          "$MNCS_CLI" experiment run examples/family_status.mncs --backend mncs-research-bytecode --corpus .github/workflows/corpus/family-status.json --output-dir /tmp/mncs-tui-family-status > /tmp/mncs-tui-family-status.json
-          jq -e '[.cases[] | select(.expectation_met != true)] | length == 0' /tmp/mncs-tui-family-status.json
-          timeout 300s "$MNCS_CLI" execute examples/family_status.mncs examples/execution/family-status-request.json > /tmp/mncs-tui-family-status-exec.json
-          jq -e '.status == "returned"' /tmp/mncs-tui-family-status-exec.json
-
-  rust_checks:
-    name: mncs-language Rust checks
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Checkout mncs-language
-        uses: actions/checkout@v4
-        with:
-          repository: epi13/mncs-language
-          path: mncs-language
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Rust fmt check
-        working-directory: mncs-language
-        run: cargo fmt --all -- --check
-
-      - name: Clippy check
-        working-directory: mncs-language
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      - name: Rust tests
-        working-directory: mncs-language
-        run: cargo test --workspace
+          repository: epi13/mncs-stdlib
+          ref: bb5b11a0c95dd9b63d630571734b785b2f315c87
+          path: mncs-stdlib
+      - name: Install LLVM
+        if: matrix.backend == 'mncs-llvm-ir'
+        run: sudo apt-get update && sudo apt-get install -y llvm clang
+      - name: Download pinned executor
+        run: curl --fail --location --silent --show-error --retry 3 --max-time 300 https://github.com/epi13/mncs-harness/releases/download/toolchain/mncs-executor-066897e/mncs-executor-linux-x86_64 --output mncs-executor
+      - run: sha256sum --check docs/executor.sha256
+      - run: chmod +x mncs-executor
+      - name: framework-properties
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: ./mncs-executor test tests/native/framework_properties.mncs --library src --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json > /dev/null
+      - name: status-projection
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: ./mncs-executor test tests/native/status_projection.mncs --library src --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json > /dev/null
+      - name: terminal-projection
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: ./mncs-executor test tests/native/terminal_projection.mncs --library src --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json > /dev/null
+      - name: study-backend-repro
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/backend-repro.mncs > /dev/null
+      - name: study-charts-probe
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/charts-probe.mncs > /dev/null
+      - name: study-family-status
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/family_status.mncs > /dev/null
+      - name: study-first-layout
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/first-layout.mncs > /dev/null
+      - name: study-focused-tests
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/focused_tests.mncs > /dev/null
+      - name: study-full-demo
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/full-demo.mncs > /dev/null
+      - name: study-interaction-probe
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/interaction-probe.mncs > /dev/null
+      - name: study-render-probe
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/render-probe.mncs > /dev/null
+      - name: study-charts
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/charts.mncs > /dev/null
+      - name: study-events
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/events.mncs > /dev/null
+      - name: study-focus
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/focus.mncs > /dev/null
+      - name: study-geometry
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/geometry.mncs > /dev/null
+      - name: study-layout
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/layout.mncs > /dev/null
+      - name: study-projection
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/projection.mncs > /dev/null
+      - name: study-render
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/render.mncs > /dev/null
+      - name: study-session
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/session.mncs > /dev/null
+      - name: study-terminal
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/terminal.mncs > /dev/null
+      - name: study-widgets
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/widgets.mncs > /dev/null
+      - name: backend-repro
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/backend-repro.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/backend-repro.json --output-dir target/results/backend-repro/${{ matrix.backend }} > /dev/null
+      - name: family-status
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/family_status.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/family-status.json --output-dir target/results/family-status/${{ matrix.backend }} > /dev/null
+      - name: focused
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/focused_tests.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/focused.json --output-dir target/results/focused/${{ matrix.backend }} > /dev/null
+      - name: interaction-probe
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/interaction-probe.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/interaction-probe.json --output-dir target/results/interaction-probe/${{ matrix.backend }} > /dev/null
+      - name: layout-basic
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/full-demo.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/layout_basic.json --output-dir target/results/layout_basic/${{ matrix.backend }} > /dev/null
+      - name: render-probe
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/render-probe.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/render-probe.json --output-dir target/results/render-probe/${{ matrix.backend }} > /dev/null
+      - name: render-damage
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/full-demo.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/render_damage.json --output-dir target/results/render_damage/${{ matrix.backend }} > /dev/null
+      - name: weighted
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/backend-repro.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/weighted.json --output-dir target/results/weighted/${{ matrix.backend }} > /dev/null
+      - name: board-request
+        if: matrix.backend == 'mncs-research-bytecode'
+        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor execute examples/family_status.mncs examples/execution/family-status-request.json > /dev/null

@@ -1,0 +1,81 @@
+mncs 0.18;
+
+// A provider supplies observations and acknowledges effects. Only the
+// provider can acquire a TTY, save its original mode or restore it.
+module mncs_tui.session;
+
+use mncs_tui.events as events;
+use mncs.std.byte_writer.v1 as out;
+
+enum Phase { Idle, RequestRaw, EnterScreen, Active, LeaveScreen, RestoreMode, Closed, Unavailable }
+record Session { phase: Phase, failed: bool }
+
+fn begin(input_tty: bool, output_tty: bool) -> (result: Session) {
+    if !input_tty || !output_tty { return Session { phase: Phase.Unavailable, failed: true }; }
+    return Session { phase: Phase.RequestRaw, failed: false };
+}
+
+fn acknowledge(s: Session, ok: bool) -> (result: Session) {
+    let next_phase: Phase = match s.phase {
+        Idle => Phase.Idle,
+        RequestRaw => select(ok, Phase.EnterScreen, Phase.Unavailable),
+        EnterScreen => select(ok, Phase.Active, Phase.LeaveScreen),
+        Active => select(ok, Phase.Active, Phase.LeaveScreen),
+        LeaveScreen => Phase.RestoreMode,
+        RestoreMode => select(ok, Phase.Closed, Phase.RestoreMode),
+        Closed => Phase.Closed,
+        Unavailable => Phase.Unavailable,
+    };
+    return Session { phase: next_phase, failed: s.failed || !ok };
+}
+
+fn close(s: Session) -> (result: Session) {
+    let phase: Phase = match s.phase {
+        Idle => Phase.Closed,
+        RequestRaw => Phase.Closed,
+        EnterScreen => Phase.LeaveScreen,
+        Active => Phase.LeaveScreen,
+        LeaveScreen => Phase.LeaveScreen,
+        RestoreMode => Phase.RestoreMode,
+        Closed => Phase.Closed,
+        Unavailable => Phase.Unavailable,
+    };
+    return Session { ..s, phase: phase };
+}
+
+fn screen_bytes(s: Session) -> (result: ByteWriter) {
+    let w: ByteWriter = out.open();
+    return match s.phase {
+        EnterScreen => out.append(w, [27,91,63,49,48,52,57,104,27,91,63,50,53,108,27,91,50,74,27,91,72]),
+        LeaveScreen => out.append(w, [27,91,48,109,27,91,63,50,53,104,27,91,63,49,48,52,57,108]),
+        Idle => w, RequestRaw => w, Active => w, RestoreMode => w, Closed => w, Unavailable => w,
+    };
+}
+
+enum Input { Tick, PageUp, PageDown, Home, End, Decoded { event: Event } }
+
+// Receive one complete packet. A timeout is distinct from an incomplete
+// sequence. Preserve the platform-specific aliases absent from std.ansi.
+fn decode(packet: [byte; up_to 10]) -> (result: Input) {
+    if packet.len == 0 { return Input.Tick; }
+    if packet.len == 1 {
+        let b: byte = packet[0];
+        if b == 3 { return Input.Decoded { event: Event.Key { key: events.normalize_key(99, 2) } }; }
+        if b == 8 || b == 127 { return Input.Decoded { event: Event.Key { key: events.normalize_key(8, 0) } }; }
+        if b == 10 || b == 13 { return Input.Decoded { event: Event.Key { key: events.normalize_key(13, 0) } }; }
+        if b == 9 { return Input.Decoded { event: Event.Key { key: events.normalize_key(9, 0) } }; }
+    }
+    let zero: [byte; 10] = [0; 10];
+    let buf: [byte; 10] = copy_span(zero, 0, packet, 0, packet.len);
+    if buf[0] == 27 && buf[1] == 91 {
+        if packet.len == 3 && buf[2] == 72 { return Input.Home; }
+        if packet.len == 3 && buf[2] == 70 { return Input.End; }
+        if packet.len == 4 && buf[3] == 126 {
+            if buf[2] == 49 { return Input.Home; }
+            if buf[2] == 52 { return Input.End; }
+            if buf[2] == 53 { return Input.PageUp; }
+            if buf[2] == 54 { return Input.PageDown; }
+        }
+    }
+    return Input.Decoded { event: events.normalize_sequence(packet.len as i64, buf[0], buf[1], buf[2], buf[3], buf[4], buf[5], buf[6], buf[7], buf[8], buf[9]) };
+}

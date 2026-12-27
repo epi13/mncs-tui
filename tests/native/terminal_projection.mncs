@@ -1,0 +1,101 @@
+mncs 0.18;
+
+module tests.terminal_projection;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.std.byte_writer.v1 as out;
+use mncs_tui.projection as p;
+use mncs_tui.session as session;
+use mncs_tui.events as events;
+
+fn matches(w: ByteWriter, expected: [byte; up_to 64]) -> (result: bool) {
+    if !w.ok || w.len != expected.len { return false; }
+    iterate i over expected carrying same: bool = true {
+        next same = same && expected[i] == w.bytes[i];
+    }
+    return same;
+}
+
+test cyan_and_repeated_style() -> (result: TestResult) {
+    let style: Style = Style { bold: true, dim: false, underline: false, reverse: false, foreground: Color.Palette { index: 6 }, background: Color.Default };
+    let w: ByteWriter = p.sgr(style);
+    let first: bool = matches(p.transition(out.open(), w), [27,91,48,59,49,59,51,54,109]);
+    return from_assertion(equals_bool(true, first && matches(p.transition(w, w), []), 8201));
+}
+
+test extended_colors() -> (result: TestResult) {
+    let style: Style = Style { bold: false, dim: true, underline: true, reverse: true, foreground: Color.Indexed { index: 255 }, background: Color.Rgb { red: 1, green: 2, blue: 3 } };
+    // ESC[0;2;4;7;38;5;255;48;2;1;2;3m
+    return from_assertion(equals_bool(true, matches(p.sgr(style), [27,91,48,59,50,59,52,59,55,59,51,56,59,53,59,50,53,53,59,52,56,59,50,59,49,59,50,59,51,109]), 8202));
+}
+
+test frame_clips_at_right_edge() -> (result: TestResult) {
+    let size: Surface = Surface { columns: 3, rows: 2 };
+    let blank: Pixel = Pixel { glyph: 32, style: 0, valid: true };
+    let text: Run = Run { column: 2, row: 1, glyphs: [97,98,99,100], style: 4 };
+    let last: Pixel = p.pixel(size, 2, 1, blank, text);
+    let outside: Pixel = p.pixel(size, 3, 1, blank, text);
+    let before: Pixel = p.pixel(size, 1, 1, blank, text);
+    let above: Pixel = p.pixel(size, 2, 0, blank, text);
+    return from_assertion(equals_bool(true, last.valid && last.glyph == 97 && last.style == 4 && !outside.valid && before.glyph == 32 && above.glyph == 32, 8203));
+}
+
+test cursor_and_resize() -> (result: TestResult) {
+    let old: Surface = Surface { columns: 80, rows: 24 };
+    let size: Surface = Surface { columns: 80, rows: 25 };
+    let style: ByteWriter = out.append(out.open(), [27,91,48,109]);
+    let moved: ByteWriter = p.draw(11, 2, [65], style, style);
+    let clear: bool = matches(p.clear_on_resize(old, size), [27,91,50,74,27,91,72]);
+    return from_assertion(equals_bool(true, clear && matches(p.clear_on_resize(size, size), []) && matches(moved, [27,91,51,59,49,50,72,65]), 8204));
+}
+
+test failed_entry_still_restores_mode() -> (result: TestResult) {
+    let raw: Session = session.begin(true, true);
+    let enter: Session = session.acknowledge(raw, true);
+    let leave: Session = session.acknowledge(enter, false);
+    let restore: Session = session.acknowledge(leave, false);
+    let retry: Session = session.acknowledge(restore, false);
+    let done: Session = session.acknowledge(retry, true);
+    let entry: bool = matches(session.screen_bytes(enter), [27,91,63,49,48,52,57,104,27,91,63,50,53,108,27,91,50,74,27,91,72]);
+    let exit_ok: bool = matches(session.screen_bytes(leave), [27,91,48,109,27,91,63,50,53,104,27,91,63,49,48,52,57,108]);
+    return from_assertion(equals_bool(true, entry && exit_ok && phase_code(retry.phase) == 5 && phase_code(done.phase) == 6 && done.failed, 8205));
+}
+
+test session_lifecycle() -> (result: TestResult) {
+    let unsupported: Session = session.begin(true, false);
+    let active: Session = session.acknowledge(session.acknowledge(session.begin(true, true), true), true);
+    let done: Session = session.acknowledge(session.acknowledge(session.close(active), true), true);
+    return from_assertion(equals_bool(true, unsupported.failed && phase_code(active.phase) == 3 && !done.failed && phase_code(done.phase) == 6, 8206));
+}
+
+fn input_code(value: Input) -> (result: i64) {
+    return match value {
+        Tick => 0, Home => 1, End => 2, PageUp => 3, PageDown => 4,
+        Decoded { event } => select(events.event_is_key(event), 5, 6),
+    };
+}
+
+test input_packets() -> (result: TestResult) {
+    let home: bool = input_code(session.decode([27,91,72])) == 1 && input_code(session.decode([27,91,49,126])) == 1;
+    let end_ok: bool = input_code(session.decode([27,91,70])) == 2 && input_code(session.decode([27,91,52,126])) == 2;
+    let page: bool = input_code(session.decode([27,91,53,126])) == 3 && input_code(session.decode([27,91,54,126])) == 4;
+    let keys: bool = input_code(session.decode([3])) == 5 && input_code(session.decode([27,91,65])) == 5 && input_code(session.decode([127])) == 5;
+    return from_assertion(equals_bool(true, home && end_ok && page && keys && input_code(session.decode([])) == 0 && input_code(session.decode([27,91])) == 6, 8207));
+}
+
+fn phase_code(phase: Phase) -> (result: i64) {
+    return match phase {
+        Idle => 0, RequestRaw => 1, EnterScreen => 2, Active => 3,
+        LeaveScreen => 4, RestoreMode => 5, Closed => 6, Unavailable => 7,
+    };
+}
+
+test single_printable_scalar() -> (result: TestResult) {
+    let w: ByteWriter = out.open();
+    let escaped: ByteWriter = p.draw(0, 0, [27], w, w);
+    let partial: ByteWriter = p.draw(0, 0, [226,152], w, w);
+    let pair: ByteWriter = p.draw(0, 0, [65,66], w, w);
+    let snowman: ByteWriter = p.draw(0, 0, [226,152,131], w, w);
+    return from_assertion(equals_bool(true, !escaped.ok && !partial.ok && !pair.ok && matches(snowman, [27,91,49,59,49,72,226,152,131]), 8208));
+}

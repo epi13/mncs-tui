@@ -4,7 +4,7 @@ Two layers, matching the framework's role as a projection surface.
 
 ## Layer 1 — experiment corpora (values and regression fixtures)
 
-`.github/workflows/corpus/*.json` pin exact behaviors through `mncs
+`tests/corpora/*.json` pin exact behaviors through `mncs
 experiment run`: the 21-case `focused.json` regression net over
 `examples.focused_tests`, the 7-case `family-status.json` projection
 corpus over `examples.family_status`, and the bounded
@@ -22,18 +22,26 @@ framework) pin LAWS:
   clipped extents; focus traversal totality (`init` lands on widget 2,
   `next` on 3); list-selection clamping at both ends; empty-damage
   identity for identical frames.
-- `status_projection` (9 tests): verdict code round-trips including the
+- `status_projection` (10 tests): verdict code round-trips including the
   UNKNOWN default; UNKNOWN never equal to FAIL; empty-snapshot zero
   counts; mixed-snapshot partition; injective P/F/? glyphs;
   determinism; selection navigation clamps (down/up/empty).
 
-Run them (four library roots — the repo root carries `examples.*` and
-`tests.*` namespaces):
+- `terminal_projection` (8 tests) checks rectangular clipping, style deltas,
+  palette and extended colors, cursor positioning, resize, input packets,
+  UTF-8 glyph boundaries and restoration after partial failure.
+
+The command inventory in `.mncs/project.json` includes 18 source studies,
+three native suites, the board request and 36 experiments. All five backends
+run the seven value corpora. Research bytecode also executes the intentional
+100-step exhaustion case. The weighted probe independently checks the result
+at its normal budget. Preserve UNKNOWN where compiler obligations remain.
 
 ```bash
-export MNCS_LIBRARY_PATH="<mncs-test>/native:$PWD/src:$PWD:<mncs-language>/library"
-<mncs> test tests/native/framework_properties.mncs --format text
-<mncs> test tests/native/status_projection.mncs --format text
+export MNCS_LIBRARY_PATH="../mncs-test/native:$PWD/src:$PWD:../mncs-stdlib/library"
+mncs test tests/native/framework_properties.mncs --format json
+mncs test tests/native/status_projection.mncs --format json
+mncs test tests/native/terminal_projection.mncs --format json
 ```
 
 `--format json` emits the result contract (per-test identity
@@ -65,4 +73,4 @@ older profiles cannot declare `test`s.
 - New projection: extend `examples/family_status.mncs` (codes in,
   verdicts/counts/glyphs/selection out — never new authority) plus
   corpus cases plus native projection tests.
-- Snapshot changes stay in `scripts/snapshot_family.py`, never in MNCS.
+- Keep observation policy in the board example and data acquisition with the caller.

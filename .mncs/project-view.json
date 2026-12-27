@@ -3,8 +3,7 @@
     {
       "contract": "terminal-ui",
       "fingerprint_sources": [
-        "src/",
-        "host/"
+        "src/"
       ],
       "kind": "mncs-library",
       "stability": "experimental",
@@ -13,11 +12,11 @@
   ],
   "dependencies": [],
   "entry": [
-    "cargo test --workspace"
+    "../mncs-language/target/release/mncs test tests/native/terminal_projection.mncs --library src --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json"
   ],
-  "purpose": "Machine-native terminal UI framework for MNCS: first-class geometry, constraint-based layout, structured rendering, and efficient terminal interaction, with a reusable Unix host realization.",
+  "purpose": "Machine-native terminal UI framework for MNCS with constraint layout, structured rendering, input decoding, session transitions and bounded byte projection.",
   "repository": "mncs-tui",
   "schema_version": "mncs.project-view/1",
-  "source_identity": "sha256:4959ec03ec816767c2904c42104708cb8ad6c3e8bfd7ceafd0077a952ec40f5e",
+  "source_identity": "sha256:a2f9e4b9ed345d25cf0bef42880bc7ee18344eb2c8579604d54d36ec08cbe22f",
   "structure": {}
 }

@@ -47,13 +47,13 @@ The roadmap is a research sequence. “Scaffolded” means vocabulary and bounda
 
 ## Phase 5 — Terminal realization
 
-**Status: experimental — exercised by the `mncs-tui-host` Unix realization.**
+**Status: native planning and byte projection. Live TTY effects remain external.**
 
 - Pure `TerminalState` with `alt`/`cursor_visible`/`initialized`/`generation`.
 - `damage_to_commands` maps `Damage`+`Frame` to bounded `TerminalCommand` values, explicitly clearing disappeared cells and forcing a clear-prefix full redraw after resize.
 - Cleanup is deterministic (`terminal_cleanup` restores alt and cursor).
-- `mncs-tui-host` acquires raw mode and alternate-screen state, decodes bounded key/resize input,
-  writes structured frame damage, and restores terminal state on drop.
+- Session transitions request raw mode and restore it through explicit provider
+  acknowledgements. A real terminal provider is still required for live use.
 
 The current research-bytecode backend still exhausts a bounded execution budget on the minimized `examples/backend-repro.mncs` import path. CI records that fact as a regression while the semantic body request returns the expected allocation. This is an upstream backend/performance issue, not a reason to weaken the layout assertion.
 
@@ -84,15 +84,14 @@ Use the MNCS-family vocabulary consistently:
 
 Native verification and the projection role landed (see
 `docs/native-testing.md`, `docs/architecture.md`): `tests/native/`
-holds 17 property tests (8 framework laws, 9 projection contracts)
+holds 26 property tests (8 framework, 10 board, 8 terminal)
 run by `mncs test` with stable test identities; the focused corpus
 stands at 21/21 on the current toolchain after fixing a real
 upstream-contract bug (`distribute_extra4` now gates walk refill on
 weight eligibility — the upstream all-zero-weights result became
 valid-but-unallocated and the old walk filled lane 0 against the
 contract); `examples/family_status.mncs` demonstrates terminal
-projection over canonical state with a thin snapshot adapter and a
-7-case corpus; CI gained a `test_native` job. Remaining: production
+projection over canonical state with supplied observations and a 7-case corpus. Remaining: production
 wiring of Forge receipts / test-result contracts into snapshots (needs
 a canonical per-repo verification-state query — filed as tooling
 pressure), a Doctor-planned profile migration off 0.8, and living

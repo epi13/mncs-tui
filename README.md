@@ -3,10 +3,10 @@
 <!-- MNCS:generated:begin -->
 ## Project entry
 
-Machine-native terminal UI framework for MNCS: first-class geometry, constraint-based layout, structured rendering, and efficient terminal interaction, with a reusable Unix host realization.
+Machine-native terminal UI framework for MNCS with constraint layout, structured rendering, input decoding, session transitions and bounded byte projection.
 
 ```bash
-cargo test --workspace
+../mncs-language/target/release/mncs test tests/native/terminal_projection.mncs --library src --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json
 ```
 
 Declared capabilities (declarations do not establish execution health):
@@ -18,7 +18,7 @@ Semantic sources and ownership: `.mncs/projections.json`.
 
 Machine-native terminal UI framework for MNCS, built around first-class geometry, constraint-based layout, structured rendering, and efficient terminal interaction.
 
-> **Status: experimental semantic vertical slice.** `mncs-tui` has validated MNCS source for typed geometry, bounded constraint solving, structured cells/frames, damage projection, generic events, composable widgets, focus, hit-testing, terminal command planning, and bounded chart primitives. Its `mncs-tui-host` workspace member provides a reusable Unix realization for raw mode, alternate-screen lifecycle, input, resize, structured-frame diff writes, and cleanup. APIs remain experimental and not yet stable.
+> **Status: experimental semantic vertical slice.** `mncs-tui` has validated MNCS source for typed geometry, bounded constraint solving, structured cells/frames, damage projection, generic events, composable widgets, focus, hit-testing, terminal command planning, and bounded chart primitives. Session transitions and terminal bytes are native. A caller with a terminal capability must perform physical I/O.
 
 ## Why this project exists
 
@@ -71,7 +71,7 @@ examples/
   family_status.mncs status-board projection over caller-supplied snapshots (codes in, verdicts/counts/glyphs/selection out)
   backend-repro.mncs minimized research-backend regression fixture
 tests/native/     native mncs-test property suites (framework laws, projection contracts)
-scripts/          thin snapshot adapter (canonical queries to corpus JSON; never MNCS semantics)
+tests/corpora/    backend fixtures with explicit outcomes
 docs/
   architecture.md   semantic pipeline and ownership boundaries
   roadmap.md        staged implementation plan and explicit non-goals
@@ -79,13 +79,18 @@ docs/
   native-testing.md two-layer verification model (corpora plus native suites)
 ```
 
-`src/` modules are now substantial MNCS implementations (Profile 0.8, bounded data, `select`/`vec`/`mask`). The upstream `mncs.core.geometry.v1` (in `mncs-language/library/core/geometry.mncs`) is the canonical primitive store; `mncs.core.partition.v1` owns weighted integer allocation; and `mncs.std.ansi.v1` owns ANSI/VT sequence meaning. `mncs_tui.geometry`, `mncs_tui.layout`, and `mncs_tui.events` adapt those authorities with TUI-specific contracts rather than duplicating them.
+`src/` modules are now substantial MNCS implementations (Profiles 0.8 and 0.18, bounded data, `select`/`vec`/`mask`). The upstream `mncs.core.geometry.v1` (in `mncs-stdlib/library/core/geometry.mncs`) is the canonical primitive store; `mncs.core.partition.v1` owns weighted integer allocation; and `mncs.std.ansi.v1` owns ANSI/VT sequence meaning. `mncs_tui.geometry`, `mncs_tui.layout`, and `mncs_tui.events` adapt those authorities with TUI-specific contracts rather than duplicating them.
 
-The `host/` workspace member is the reusable Unix terminal realization. It owns raw mode,
-alternate-screen lifecycle, input decoding, resize observation, and diffed writes for structured
-frames; applications still own their semantic state and use the MNCS framework vocabulary for
-layout, widgets, focus, and bounded charts. It is deliberately a host boundary rather than a
-second application framework, and is not yet a cross-platform terminal backend.
+`src/session.mncs` decodes bounded packets and sequences acquisition, screen entry,
+cleanup and restoration. `src/projection.mncs` clips scalar runs, emits cursor and
+style changes, and rejects malformed or control glyphs. Supply one decoded UTF-8
+scalar per draw and retain the previous style only after a successful write.
+
+The [Unix comparison](https://github.com/epi13/mncs-reference-studies/tree/2a8531d663339344d59dc0479f746fa9394dcec9/experimental/native-oracles/mncs-tui)
+preserves the old Rust crate. This version supplies no Cargo package or live
+TTY driver. Raw mode, polling, window-size queries, byte writes and restoration
+require an external provider. Consumers of the old crate must retain their pin
+until they can supply those effects.
 
 ## The target model
 
@@ -147,28 +152,12 @@ git clone https://github.com/epi13/mncs-tui.git
 cd mncs-tui
 ```
 
-For local source experiments, use a sibling checkout of [`mncs-language`](https://github.com/epi13/mncs-language), build its CLI, and set `MNCS_LIBRARY_PATH` to the language `library` followed by this repository's `src` directory:
+Use the MNCS CLI with the sibling `mncs-stdlib` and `mncs-test` checkouts.
+The command above runs the terminal suite. See [native testing](docs/native-testing.md)
+for the full inventory. CI verifies the pinned executor against `docs/executor.sha256`.
 
-```bash
-cargo build --release -p mncs-cli --manifest-path ../mncs-language/Cargo.toml
-MNCS_LIBRARY_PATH="$PWD/../mncs-language/library:$PWD/src" \
-  ../mncs-language/target/release/mncs validate examples/full-demo.mncs
-```
-
-The focused source fixtures and the CI workflow use one source path per validation invocation. The research-bytecode backend is currently bounded by an explicit minimized regression fixture; the semantic body request remains the executable evidence for the layout result.
-
-Native property suites run through the compiler-owned `mncs test` command (see `docs/native-testing.md`):
-
-```bash
-export MNCS_LIBRARY_PATH="<mncs-test>/native:$PWD/src:$PWD:<mncs-language>/library"
-<mncs> test tests/native/framework_properties.mncs --format text
-<mncs> test tests/native/status_projection.mncs --format text
-```
-
-The TUI is a projection and interaction surface, not a source of truth:
-canonical state stays in Atlas/Commons/Store/Forge, `scripts/` adapts
-queries into snapshots, and MNCS projects snapshots into boards. See
-`docs/architecture.md` ("Projection role").
+The board accepts observations from its caller. Atlas, Commons, Store and Forge
+retain authority over their data. See [projection ownership](docs/architecture.md).
 
 Before proposing a change, read [the architecture](docs/architecture.md) and [contributing guide](docs/contributing.md). Every new capability should state whether it is an application concern, a framework concern, a language concern, or a service concern.
 

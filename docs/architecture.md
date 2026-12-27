@@ -82,9 +82,8 @@ mncs-language-service
   owns resident workspace analysis, diagnostics, navigation, context, and
   editor/agent protocol adaptation
 
-mncs-tui-host
-  owns Unix-specific input and output transport, terminal capability probing,
-  and resource acquisition at the external boundary; applications provide semantic frames
+terminal provider (external)
+  observes TTY and size, acquires raw mode, polls input, writes bytes and restores mode
 ```
 
 The framework may define TUI-specific concepts, but it should not reimplement language validation, evidence, authority, or source identity. If a concept cannot be expressed safely in MNCS, record that as upstream language pressure.
@@ -101,7 +100,11 @@ The intended update cycle is:
 6. project the diff through the terminal adapter;
 7. commit the new frame only when the projection boundary reports its result.
 
-Terminal mode changes, input reads, output writes, timers, and resize observation are effects. Their authority, failure behavior, and cleanup obligations should remain visible to the language and its service rather than being implicit global state. The `src/terminal.mncs` layer plans bounded commands and models lifecycle pairing; the `mncs-tui-host` member performs the Unix host realization for structured frames.
+Terminal mode changes, input reads, output writes, timers, and resize observation are effects. Their authority, failure behavior, and cleanup obligations should remain visible to the language and its service rather than being implicit global state. The `src/terminal.mncs` layer plans bounded commands and models lifecycle pairing; `src/session.mncs` emits screen bytes and accepts acknowledgements.
+On partial entry or draw failure, request screen cleanup before restoring the
+original mode. A failed restoration stays pending. Never acknowledge an operation
+until the provider has performed it. The current MNCS library has no termios,
+poll or window-size provider. Hardware interaction remains unverified.
 
 ## Verification pressure
 
@@ -138,17 +141,11 @@ means "the primitive answered", not "every lane may receive".
 
 The framework is a projection and interaction surface, not a source of
 truth. `examples/family_status.mncs` demonstrates the pattern: canonical
-state (Atlas roster, git HEAD/status, Commons pressure records) is
-queried by the thin `scripts/snapshot_family.py` adapter into a snapshot
-of verdict codes; the MNCS example only projects codes to verdicts,
-counts, glyphs, and selection state. PASS/FAIL/UNKNOWN are preserved
-exactly (UNKNOWN never merges into FAIL), empty snapshots render zero
-counts with clamped selection, and navigation clamps at both ends. The
-adapter's verdict mapping is an explicit demo policy, not family health;
-production wiring (Forge receipts / test-result contracts to codes)
-awaits a canonical per-repo verification-state query (filed as tooling
-pressure). No TUI-local pressure database, no private project registry,
-no Git porcelain: queries live in the adapter, semantics in MNCS, truth
+state comes from the caller. The example maps missing observations and unknown
+pressure counts to UNKNOWN. A known dirty checkout maps to FAIL. A clean
+checkout with zero open pressures maps to PASS. This example policy makes no
+claim about verification health. The board accepts four verdict codes and
+does no directory scanning or Git invocation. Production evidence stays
 in the owning subsystems.
 
 ## Open design questions

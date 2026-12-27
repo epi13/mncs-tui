@@ -1,0 +1,92 @@
+mncs 0.18;
+
+// Byte projection is pure. The caller retains the previous style only
+// after the corresponding bytes have been accepted by its output sink.
+module mncs_tui.projection;
+
+use mncs.std.byte_writer.v1 as out;
+use mncs.std.utf8_scalar.v1 as utf;
+
+enum Color { Default, Palette { index: byte }, Indexed { index: byte }, Rgb { red: byte, green: byte, blue: byte } }
+record Style { bold: bool, dim: bool, underline: bool, reverse: bool, foreground: Color, background: Color }
+
+fn parameter(w: ByteWriter, value: u64) -> (result: ByteWriter) {
+    return out.put_u64(out.put(w, 59), value);
+}
+
+fn palette(w: ByteWriter, base: u64, index: byte) -> (result: ByteWriter) {
+    let n: u64 = index as u64;
+    if n >= 16 { return ByteWriter { ..w, ok: false }; }
+    if n >= 8 { return parameter(w, base + 52 + n); }
+    return parameter(w, base + n);
+}
+
+fn color(w: ByteWriter, base: u64, value: Color) -> (result: ByteWriter) {
+    return match value {
+        Default => w,
+        Palette { index } => palette(w, base, index),
+        Indexed { index } => parameter(parameter(parameter(w, base + 8), 5), index as u64),
+        Rgb { red, green, blue } => parameter(parameter(parameter(parameter(parameter(w, base + 8), 2), red as u64), green as u64), blue as u64),
+    };
+}
+
+fn flag(w: ByteWriter, enabled: bool, code: byte) -> (result: ByteWriter) {
+    if enabled { return out.put(out.put(w, 59), code); }
+    return w;
+}
+
+fn sgr(style: Style) -> (result: ByteWriter) {
+    let start: ByteWriter = out.append(out.open(), [27, 91, 48]);
+    let intensity: ByteWriter = flag(flag(start, style.bold, 49), style.dim, 50);
+    let effects: ByteWriter = flag(flag(intensity, style.underline, 52), style.reverse, 55);
+    let fg: ByteWriter = color(effects, 30, style.foreground);
+    return out.put(color(fg, 40, style.background), 109);
+}
+
+fn transition(previous: ByteWriter, current: ByteWriter) -> (result: ByteWriter) {
+    if !current.ok || !previous.ok || previous.len != current.len { return current; }
+    if current.len > 1024 { return ByteWriter { ..current, ok: false }; }
+    let data: [byte; up_to 1024] = out.finish(current);
+    iterate i over data carrying same: bool = true {
+        next same = same && data[i] == previous.bytes[i];
+    }
+    if same { return out.open(); }
+    return current;
+}
+
+// A row-major surface can be streamed in strips. This operation projects
+// one Unicode scalar per column and never wraps onto the next row.
+record Surface { columns: u64, rows: u64 }
+record Run { column: u64, row: u64, glyphs: [u32; up_to 1024], style: i64 }
+record Pixel { glyph: u32, style: i64, valid: bool }
+
+fn pixel(size: Surface, column: u64, row: u64, old: Pixel, run: Run) -> (result: Pixel) {
+    if column >= size.columns || row >= size.rows { return Pixel { glyph: 0, style: 0, valid: false }; }
+    if row != run.row || column < run.column { return old; }
+    let offset: u64 = column - run.column;
+    if offset >= run.glyphs.len { return old; }
+    return Pixel { glyph: run.glyphs[offset], style: run.style, valid: true };
+}
+
+// Project each changed cell into its own bounded transaction. Pass the
+// encoded style of the last successfully written cell as previous.
+fn draw(column: u64, row: u64, glyph: [byte; up_to 4], previous: ByteWriter, current: ByteWriter) -> (result: ByteWriter) {
+    let w: ByteWriter = out.open();
+    if !current.ok || current.len > 1024 || glyph.len == 0 || column >= 65535 || row >= 65535 {
+        return ByteWriter { ..w, ok: false };
+    }
+    let scalar: ScalarStep = utf.step_scalar_generic<4>(glyph, glyph.len, 0);
+    if !scalar.valid || scalar.next != glyph.len || scalar.scalar < 32 || (scalar.scalar >= 127 && scalar.scalar <= 159) {
+        return ByteWriter { ..w, ok: false };
+    }
+    let prefix: ByteWriter = out.put_u64(out.append(w, [27, 91]), row + 1);
+    let cursor: ByteWriter = out.put(parameter(prefix, column + 1), 72);
+    let delta: ByteWriter = transition(previous, current);
+    let styled: ByteWriter = out.append(cursor, out.finish(delta));
+    return out.append(styled, glyph);
+}
+
+fn clear_on_resize(old: Surface, size: Surface) -> (result: ByteWriter) {
+    if old.columns == size.columns && old.rows == size.rows { return out.open(); }
+    return out.append(out.open(), [27,91,50,74,27,91,72]);
+}

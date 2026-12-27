@@ -2,9 +2,7 @@ mncs 0.8;
 
 // Projection example: a 4-row repository status board.
 //
-// The snapshot is DATA, not authority. Row verdict codes come from retained
-// verification evidence (see scripts/snapshot_family.py, which builds them
-// from canonical Atlas/Commons/git queries); this module only projects
+// Callers supply observations from the owning systems. This module projects
 // codes to verdicts, counts, glyphs, and selection state. It owns no
 // repository topology, no execution policy, and no pressure semantics.
 //
@@ -71,4 +69,13 @@ fn move_selection(selected: i64, count: i64, down: bool) -> (result: i64) {
         return select(selected +% 1 < count, selected +% 1, select(count == 0, 0, count -% 1));
     }
     return select(selected > 0, selected -% 1, 0);
+}
+
+// Example policy over one caller-supplied observation. Negative counts
+// mean pressure data was unavailable. Never infer a pass from missing data.
+fn observation_code(present: bool, status_known: bool, clean: bool, pressures: i64) -> (result: i64) {
+    if select(present && status_known, false, true) { return 2; }
+    if select(clean, false, true) { return 1; }
+    if pressures == 0 { return 0; }
+    return 2;
 }
