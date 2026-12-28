@@ -1,7 +1,7 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-tui",
-  "revision": 2,
+  "revision": 3,
   "manifest_location": "in-repository",
   "authority": {
     "note": "TUI owns terminal geometry, input normalization, rendering, byte projection and session transitions. External providers own terminal effects and canonical repository observations."
@@ -20,64 +20,968 @@
     ],
     "consumes": [],
     "tests": [
-      {"test": "framework-properties", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "test", "tests/native/framework_properties.mncs", "--library", "src", "--library", ".", "--library", "../mncs-test/native", "--library", "../mncs-stdlib/library", "--format", "json"], "timeout_seconds": 900}},
-      {"test": "status-projection", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "test", "tests/native/status_projection.mncs", "--library", "src", "--library", ".", "--library", "../mncs-test/native", "--library", "../mncs-stdlib/library", "--format", "json"], "timeout_seconds": 900}},
-      {"test": "terminal-projection", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["../mncs-language/target/release/mncs", "test", "tests/native/terminal_projection.mncs", "--library", "src", "--library", ".", "--library", "../mncs-test/native", "--library", "../mncs-stdlib/library", "--format", "json"], "timeout_seconds": 900}},
-      {"test": "study-backend-repro", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "examples/backend-repro.mncs"], "timeout_seconds": 900}},
-      {"test": "study-charts-probe", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "examples/charts-probe.mncs"], "timeout_seconds": 900}},
-      {"test": "study-family-status", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "examples/family_status.mncs"], "timeout_seconds": 900}},
-      {"test": "study-first-layout", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "examples/first-layout.mncs"], "timeout_seconds": 900}},
-      {"test": "study-focused-tests", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "examples/focused_tests.mncs"], "timeout_seconds": 900}},
-      {"test": "study-full-demo", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "examples/full-demo.mncs"], "timeout_seconds": 900}},
-      {"test": "study-interaction-probe", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "examples/interaction-probe.mncs"], "timeout_seconds": 900}},
-      {"test": "study-render-probe", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "examples/render-probe.mncs"], "timeout_seconds": 900}},
-      {"test": "study-charts", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "src/charts.mncs"], "timeout_seconds": 900}},
-      {"test": "study-events", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "src/events.mncs"], "timeout_seconds": 900}},
-      {"test": "study-focus", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "src/focus.mncs"], "timeout_seconds": 900}},
-      {"test": "study-geometry", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "src/geometry.mncs"], "timeout_seconds": 900}},
-      {"test": "study-layout", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "src/layout.mncs"], "timeout_seconds": 900}},
-      {"test": "study-projection", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "src/projection.mncs"], "timeout_seconds": 900}},
-      {"test": "study-render", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "src/render.mncs"], "timeout_seconds": 900}},
-      {"test": "study-session", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "src/session.mncs"], "timeout_seconds": 900}},
-      {"test": "study-terminal", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "src/terminal.mncs"], "timeout_seconds": 900}},
-      {"test": "study-widgets", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "source-study", "src/widgets.mncs"], "timeout_seconds": 900}},
-      {"test": "backend-repro-mncs-research-bytecode", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/backend-repro.mncs", "--backend", "mncs-research-bytecode", "--corpus", "tests/corpora/backend-repro.json", "--output-dir", "target/results/backend-repro/mncs-research-bytecode"], "timeout_seconds": 900}},
-      {"test": "family-status-mncs-research-bytecode", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/family_status.mncs", "--backend", "mncs-research-bytecode", "--corpus", "tests/corpora/family-status.json", "--output-dir", "target/results/family-status/mncs-research-bytecode"], "timeout_seconds": 900}},
-      {"test": "family-status-mncs-portable-wasm-mvp", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/family_status.mncs", "--backend", "mncs-portable-wasm-mvp", "--corpus", "tests/corpora/family-status.json", "--output-dir", "target/results/family-status/mncs-portable-wasm-mvp"], "timeout_seconds": 900}},
-      {"test": "family-status-mncs-c11", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/family_status.mncs", "--backend", "mncs-c11", "--corpus", "tests/corpora/family-status.json", "--output-dir", "target/results/family-status/mncs-c11"], "timeout_seconds": 900}},
-      {"test": "family-status-mncs-llvm-ir", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/family_status.mncs", "--backend", "mncs-llvm-ir", "--corpus", "tests/corpora/family-status.json", "--output-dir", "target/results/family-status/mncs-llvm-ir"], "timeout_seconds": 900}},
-      {"test": "family-status-mncs-cranelift", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/family_status.mncs", "--backend", "mncs-cranelift", "--corpus", "tests/corpora/family-status.json", "--output-dir", "target/results/family-status/mncs-cranelift"], "timeout_seconds": 900}},
-      {"test": "focused-mncs-research-bytecode", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/focused_tests.mncs", "--backend", "mncs-research-bytecode", "--corpus", "tests/corpora/focused.json", "--output-dir", "target/results/focused/mncs-research-bytecode"], "timeout_seconds": 900}},
-      {"test": "focused-mncs-portable-wasm-mvp", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/focused_tests.mncs", "--backend", "mncs-portable-wasm-mvp", "--corpus", "tests/corpora/focused.json", "--output-dir", "target/results/focused/mncs-portable-wasm-mvp"], "timeout_seconds": 900}},
-      {"test": "focused-mncs-c11", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/focused_tests.mncs", "--backend", "mncs-c11", "--corpus", "tests/corpora/focused.json", "--output-dir", "target/results/focused/mncs-c11"], "timeout_seconds": 900}},
-      {"test": "focused-mncs-llvm-ir", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/focused_tests.mncs", "--backend", "mncs-llvm-ir", "--corpus", "tests/corpora/focused.json", "--output-dir", "target/results/focused/mncs-llvm-ir"], "timeout_seconds": 900}},
-      {"test": "focused-mncs-cranelift", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/focused_tests.mncs", "--backend", "mncs-cranelift", "--corpus", "tests/corpora/focused.json", "--output-dir", "target/results/focused/mncs-cranelift"], "timeout_seconds": 900}},
-      {"test": "interaction-probe-mncs-research-bytecode", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/interaction-probe.mncs", "--backend", "mncs-research-bytecode", "--corpus", "tests/corpora/interaction-probe.json", "--output-dir", "target/results/interaction-probe/mncs-research-bytecode"], "timeout_seconds": 900}},
-      {"test": "interaction-probe-mncs-portable-wasm-mvp", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/interaction-probe.mncs", "--backend", "mncs-portable-wasm-mvp", "--corpus", "tests/corpora/interaction-probe.json", "--output-dir", "target/results/interaction-probe/mncs-portable-wasm-mvp"], "timeout_seconds": 900}},
-      {"test": "interaction-probe-mncs-c11", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/interaction-probe.mncs", "--backend", "mncs-c11", "--corpus", "tests/corpora/interaction-probe.json", "--output-dir", "target/results/interaction-probe/mncs-c11"], "timeout_seconds": 900}},
-      {"test": "interaction-probe-mncs-llvm-ir", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/interaction-probe.mncs", "--backend", "mncs-llvm-ir", "--corpus", "tests/corpora/interaction-probe.json", "--output-dir", "target/results/interaction-probe/mncs-llvm-ir"], "timeout_seconds": 900}},
-      {"test": "interaction-probe-mncs-cranelift", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/interaction-probe.mncs", "--backend", "mncs-cranelift", "--corpus", "tests/corpora/interaction-probe.json", "--output-dir", "target/results/interaction-probe/mncs-cranelift"], "timeout_seconds": 900}},
-      {"test": "layout-basic-mncs-research-bytecode", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/full-demo.mncs", "--backend", "mncs-research-bytecode", "--corpus", "tests/corpora/layout_basic.json", "--output-dir", "target/results/layout_basic/mncs-research-bytecode"], "timeout_seconds": 900}},
-      {"test": "layout-basic-mncs-portable-wasm-mvp", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/full-demo.mncs", "--backend", "mncs-portable-wasm-mvp", "--corpus", "tests/corpora/layout_basic.json", "--output-dir", "target/results/layout_basic/mncs-portable-wasm-mvp"], "timeout_seconds": 900}},
-      {"test": "layout-basic-mncs-c11", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/full-demo.mncs", "--backend", "mncs-c11", "--corpus", "tests/corpora/layout_basic.json", "--output-dir", "target/results/layout_basic/mncs-c11"], "timeout_seconds": 900}},
-      {"test": "layout-basic-mncs-llvm-ir", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/full-demo.mncs", "--backend", "mncs-llvm-ir", "--corpus", "tests/corpora/layout_basic.json", "--output-dir", "target/results/layout_basic/mncs-llvm-ir"], "timeout_seconds": 900}},
-      {"test": "layout-basic-mncs-cranelift", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/full-demo.mncs", "--backend", "mncs-cranelift", "--corpus", "tests/corpora/layout_basic.json", "--output-dir", "target/results/layout_basic/mncs-cranelift"], "timeout_seconds": 900}},
-      {"test": "render-probe-mncs-research-bytecode", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/render-probe.mncs", "--backend", "mncs-research-bytecode", "--corpus", "tests/corpora/render-probe.json", "--output-dir", "target/results/render-probe/mncs-research-bytecode"], "timeout_seconds": 900}},
-      {"test": "render-probe-mncs-portable-wasm-mvp", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/render-probe.mncs", "--backend", "mncs-portable-wasm-mvp", "--corpus", "tests/corpora/render-probe.json", "--output-dir", "target/results/render-probe/mncs-portable-wasm-mvp"], "timeout_seconds": 900}},
-      {"test": "render-probe-mncs-c11", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/render-probe.mncs", "--backend", "mncs-c11", "--corpus", "tests/corpora/render-probe.json", "--output-dir", "target/results/render-probe/mncs-c11"], "timeout_seconds": 900}},
-      {"test": "render-probe-mncs-llvm-ir", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/render-probe.mncs", "--backend", "mncs-llvm-ir", "--corpus", "tests/corpora/render-probe.json", "--output-dir", "target/results/render-probe/mncs-llvm-ir"], "timeout_seconds": 900}},
-      {"test": "render-probe-mncs-cranelift", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/render-probe.mncs", "--backend", "mncs-cranelift", "--corpus", "tests/corpora/render-probe.json", "--output-dir", "target/results/render-probe/mncs-cranelift"], "timeout_seconds": 900}},
-      {"test": "render-damage-mncs-research-bytecode", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/full-demo.mncs", "--backend", "mncs-research-bytecode", "--corpus", "tests/corpora/render_damage.json", "--output-dir", "target/results/render_damage/mncs-research-bytecode"], "timeout_seconds": 900}},
-      {"test": "render-damage-mncs-portable-wasm-mvp", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/full-demo.mncs", "--backend", "mncs-portable-wasm-mvp", "--corpus", "tests/corpora/render_damage.json", "--output-dir", "target/results/render_damage/mncs-portable-wasm-mvp"], "timeout_seconds": 900}},
-      {"test": "render-damage-mncs-c11", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/full-demo.mncs", "--backend", "mncs-c11", "--corpus", "tests/corpora/render_damage.json", "--output-dir", "target/results/render_damage/mncs-c11"], "timeout_seconds": 900}},
-      {"test": "render-damage-mncs-llvm-ir", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/full-demo.mncs", "--backend", "mncs-llvm-ir", "--corpus", "tests/corpora/render_damage.json", "--output-dir", "target/results/render_damage/mncs-llvm-ir"], "timeout_seconds": 900}},
-      {"test": "render-damage-mncs-cranelift", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/full-demo.mncs", "--backend", "mncs-cranelift", "--corpus", "tests/corpora/render_damage.json", "--output-dir", "target/results/render_damage/mncs-cranelift"], "timeout_seconds": 900}},
-      {"test": "weighted-mncs-research-bytecode", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/backend-repro.mncs", "--backend", "mncs-research-bytecode", "--corpus", "tests/corpora/weighted.json", "--output-dir", "target/results/weighted/mncs-research-bytecode"], "timeout_seconds": 900}},
-      {"test": "weighted-mncs-portable-wasm-mvp", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/backend-repro.mncs", "--backend", "mncs-portable-wasm-mvp", "--corpus", "tests/corpora/weighted.json", "--output-dir", "target/results/weighted/mncs-portable-wasm-mvp"], "timeout_seconds": 900}},
-      {"test": "weighted-mncs-c11", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/backend-repro.mncs", "--backend", "mncs-c11", "--corpus", "tests/corpora/weighted.json", "--output-dir", "target/results/weighted/mncs-c11"], "timeout_seconds": 900}},
-      {"test": "weighted-mncs-llvm-ir", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/backend-repro.mncs", "--backend", "mncs-llvm-ir", "--corpus", "tests/corpora/weighted.json", "--output-dir", "target/results/weighted/mncs-llvm-ir"], "timeout_seconds": 900}},
-      {"test": "weighted-mncs-cranelift", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "experiment", "run", "examples/backend-repro.mncs", "--backend", "mncs-cranelift", "--corpus", "tests/corpora/weighted.json", "--output-dir", "target/results/weighted/mncs-cranelift"], "timeout_seconds": 900}},
-      {"test": "board-request", "covers": ["terminal-ui"], "obligation": "self", "command": {"argv": ["env", "MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library", "../mncs-language/target/release/mncs", "execute", "examples/family_status.mncs", "examples/execution/family-status-request.json"], "timeout_seconds": 900}}
+      {
+        "test": "framework-properties",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "framework-properties",
+            "--format",
+            "json"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "status-projection",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "status-projection",
+            "--format",
+            "json"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "terminal-projection",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "terminal-projection",
+            "--format",
+            "json"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-backend-repro",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-backend-repro"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-charts-probe",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-charts-probe"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-family-status",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-family-status"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-first-layout",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-first-layout"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-focused-tests",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-focused-tests"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-full-demo",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-full-demo"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-interaction-probe",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-interaction-probe"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-render-probe",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-render-probe"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-charts",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-charts"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-events",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-events"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-focus",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-focus"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-geometry",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-geometry"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-layout",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-layout"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-projection",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-projection"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-render",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-render"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-session",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-session"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-terminal",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-terminal"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "study-widgets",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "study-widgets"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "backend-repro-mncs-research-bytecode",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "backend-repro",
+            "--backend",
+            "mncs-research-bytecode",
+            "--output-dir",
+            "target/results/backend-repro/mncs-research-bytecode"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "family-status-mncs-research-bytecode",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "family-status",
+            "--backend",
+            "mncs-research-bytecode",
+            "--output-dir",
+            "target/results/family-status/mncs-research-bytecode"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "family-status-mncs-portable-wasm-mvp",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "family-status",
+            "--backend",
+            "mncs-portable-wasm-mvp",
+            "--output-dir",
+            "target/results/family-status/mncs-portable-wasm-mvp"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "family-status-mncs-c11",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "family-status",
+            "--backend",
+            "mncs-c11",
+            "--output-dir",
+            "target/results/family-status/mncs-c11"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "family-status-mncs-llvm-ir",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "family-status",
+            "--backend",
+            "mncs-llvm-ir",
+            "--output-dir",
+            "target/results/family-status/mncs-llvm-ir"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "family-status-mncs-cranelift",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "family-status",
+            "--backend",
+            "mncs-cranelift",
+            "--output-dir",
+            "target/results/family-status/mncs-cranelift"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "focused-mncs-research-bytecode",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "focused",
+            "--backend",
+            "mncs-research-bytecode",
+            "--output-dir",
+            "target/results/focused/mncs-research-bytecode"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "focused-mncs-portable-wasm-mvp",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "focused",
+            "--backend",
+            "mncs-portable-wasm-mvp",
+            "--output-dir",
+            "target/results/focused/mncs-portable-wasm-mvp"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "focused-mncs-c11",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "focused",
+            "--backend",
+            "mncs-c11",
+            "--output-dir",
+            "target/results/focused/mncs-c11"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "focused-mncs-llvm-ir",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "focused",
+            "--backend",
+            "mncs-llvm-ir",
+            "--output-dir",
+            "target/results/focused/mncs-llvm-ir"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "focused-mncs-cranelift",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "focused",
+            "--backend",
+            "mncs-cranelift",
+            "--output-dir",
+            "target/results/focused/mncs-cranelift"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "interaction-probe-mncs-research-bytecode",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "interaction-probe",
+            "--backend",
+            "mncs-research-bytecode",
+            "--output-dir",
+            "target/results/interaction-probe/mncs-research-bytecode"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "interaction-probe-mncs-portable-wasm-mvp",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "interaction-probe",
+            "--backend",
+            "mncs-portable-wasm-mvp",
+            "--output-dir",
+            "target/results/interaction-probe/mncs-portable-wasm-mvp"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "interaction-probe-mncs-c11",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "interaction-probe",
+            "--backend",
+            "mncs-c11",
+            "--output-dir",
+            "target/results/interaction-probe/mncs-c11"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "interaction-probe-mncs-llvm-ir",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "interaction-probe",
+            "--backend",
+            "mncs-llvm-ir",
+            "--output-dir",
+            "target/results/interaction-probe/mncs-llvm-ir"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "interaction-probe-mncs-cranelift",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "interaction-probe",
+            "--backend",
+            "mncs-cranelift",
+            "--output-dir",
+            "target/results/interaction-probe/mncs-cranelift"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "layout-basic-mncs-research-bytecode",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "layout_basic",
+            "--backend",
+            "mncs-research-bytecode",
+            "--output-dir",
+            "target/results/layout_basic/mncs-research-bytecode"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "layout-basic-mncs-portable-wasm-mvp",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "layout_basic",
+            "--backend",
+            "mncs-portable-wasm-mvp",
+            "--output-dir",
+            "target/results/layout_basic/mncs-portable-wasm-mvp"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "layout-basic-mncs-c11",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "layout_basic",
+            "--backend",
+            "mncs-c11",
+            "--output-dir",
+            "target/results/layout_basic/mncs-c11"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "layout-basic-mncs-llvm-ir",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "layout_basic",
+            "--backend",
+            "mncs-llvm-ir",
+            "--output-dir",
+            "target/results/layout_basic/mncs-llvm-ir"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "layout-basic-mncs-cranelift",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "layout_basic",
+            "--backend",
+            "mncs-cranelift",
+            "--output-dir",
+            "target/results/layout_basic/mncs-cranelift"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "render-probe-mncs-research-bytecode",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "render-probe",
+            "--backend",
+            "mncs-research-bytecode",
+            "--output-dir",
+            "target/results/render-probe/mncs-research-bytecode"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "render-probe-mncs-portable-wasm-mvp",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "render-probe",
+            "--backend",
+            "mncs-portable-wasm-mvp",
+            "--output-dir",
+            "target/results/render-probe/mncs-portable-wasm-mvp"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "render-probe-mncs-c11",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "render-probe",
+            "--backend",
+            "mncs-c11",
+            "--output-dir",
+            "target/results/render-probe/mncs-c11"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "render-probe-mncs-llvm-ir",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "render-probe",
+            "--backend",
+            "mncs-llvm-ir",
+            "--output-dir",
+            "target/results/render-probe/mncs-llvm-ir"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "render-probe-mncs-cranelift",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "render-probe",
+            "--backend",
+            "mncs-cranelift",
+            "--output-dir",
+            "target/results/render-probe/mncs-cranelift"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "render-damage-mncs-research-bytecode",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "render_damage",
+            "--backend",
+            "mncs-research-bytecode",
+            "--output-dir",
+            "target/results/render_damage/mncs-research-bytecode"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "render-damage-mncs-portable-wasm-mvp",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "render_damage",
+            "--backend",
+            "mncs-portable-wasm-mvp",
+            "--output-dir",
+            "target/results/render_damage/mncs-portable-wasm-mvp"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "render-damage-mncs-c11",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "render_damage",
+            "--backend",
+            "mncs-c11",
+            "--output-dir",
+            "target/results/render_damage/mncs-c11"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "render-damage-mncs-llvm-ir",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "render_damage",
+            "--backend",
+            "mncs-llvm-ir",
+            "--output-dir",
+            "target/results/render_damage/mncs-llvm-ir"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "render-damage-mncs-cranelift",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "render_damage",
+            "--backend",
+            "mncs-cranelift",
+            "--output-dir",
+            "target/results/render_damage/mncs-cranelift"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "weighted-mncs-research-bytecode",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "weighted",
+            "--backend",
+            "mncs-research-bytecode",
+            "--output-dir",
+            "target/results/weighted/mncs-research-bytecode"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "weighted-mncs-portable-wasm-mvp",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "weighted",
+            "--backend",
+            "mncs-portable-wasm-mvp",
+            "--output-dir",
+            "target/results/weighted/mncs-portable-wasm-mvp"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "weighted-mncs-c11",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "weighted",
+            "--backend",
+            "mncs-c11",
+            "--output-dir",
+            "target/results/weighted/mncs-c11"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "weighted-mncs-llvm-ir",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "weighted",
+            "--backend",
+            "mncs-llvm-ir",
+            "--output-dir",
+            "target/results/weighted/mncs-llvm-ir"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "weighted-mncs-cranelift",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "weighted",
+            "--backend",
+            "mncs-cranelift",
+            "--output-dir",
+            "target/results/weighted/mncs-cranelift"
+          ],
+          "timeout_seconds": 900
+        }
+      },
+      {
+        "test": "board-request",
+        "covers": [
+          "terminal-ui"
+        ],
+        "obligation": "self",
+        "command": {
+          "argv": [
+            "bin/mncs-tui",
+            "board-request"
+          ],
+          "timeout_seconds": 900
+        }
+      }
     ]
   },
   "projection_inventory": ".mncs/projections.json",

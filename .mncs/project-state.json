@@ -2,7 +2,7 @@
   "schema_version": "mncs.project-intent/1",
   "purpose": "Machine-native terminal UI framework for MNCS with constraint layout, structured rendering, input decoding, session transitions and bounded byte projection.",
   "entry": [
-    "../mncs-language/target/release/mncs test tests/native/terminal_projection.mncs --library src --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json"
+    "bin/mncs-tui terminal-projection --format json"
   ],
   "milestones": [
     {

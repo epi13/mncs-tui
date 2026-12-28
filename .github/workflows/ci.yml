@@ -1,125 +1,120 @@
-name: CI
+name: Native TUI
 on:
   push:
-    branches: [main]
+    branches: [main, 'native/phase1-tui-*']
   pull_request:
-
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
-
 jobs:
-  suites:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  verify:
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         backend: [mncs-research-bytecode, mncs-portable-wasm-mvp, mncs-c11, mncs-llvm-ir, mncs-cranelift]
-    defaults:
-      run:
-        working-directory: mncs-tui
+        include:
+          - os: windows-latest
+            backend: mncs-portable-wasm-mvp
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      MNCS_NATIVE_APPLICATION_CACHE_DIR: ${{ github.workspace }}/compiler-cache
+      BACKEND: ${{ matrix.backend }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           path: mncs-tui
-      - uses: actions/checkout@v4
-        if: matrix.backend == 'mncs-research-bytecode'
-        with:
-          repository: epi13/mncs-test
-          ref: 3fa0a10dd527fcb9419b9781f5d2304b95ed991c
-          path: mncs-test
-      - uses: actions/checkout@v4
+          persist-credentials: false
+      - uses: actions/checkout@v6
         with:
           repository: epi13/mncs-stdlib
-          ref: bb5b11a0c95dd9b63d630571734b785b2f315c87
+          ref: f04c01fb8b7729b1fd00b4419b462c411f2c4413
           path: mncs-stdlib
-      - name: Install LLVM
+          sparse-checkout: library
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: epi13/mncs-language
+          ref: f06513c35583ab74258b360ca4a903d9b487f14f
+          path: bootstrap
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        if: runner.os == 'Windows'
+        with:
+          repository: epi13/mncs-compiler
+          ref: 9ccfdb1917e0ae05fdb7394cf05e5e25cd3d6bf4
+          path: compiler
+          sparse-checkout: bootstrap/gen10
+          persist-credentials: false
+      - name: Apply Compiler's Windows updates including drive-letter library resolution
+        if: runner.os == 'Windows'
+        working-directory: bootstrap
+        shell: bash
+        run: |
+          for patch in windows-publication owned-admission paged-observation application-stdin static-proofs native-call-files native-cache-lock inventory-closure test-receipt; do
+            git apply --cached "../compiler/bootstrap/gen10/$patch.patch"
+          done
+          git checkout-index -f -a
+      - uses: actions/checkout@v6
+        with:
+          repository: epi13/mncs-test
+          ref: 201ebfdb0b837125c7ed582daba7f9ea0a3999f6
+          path: mncs-test
+          sparse-checkout: native
+          persist-credentials: false
+      - name: Build Gen-10
+        working-directory: bootstrap
+        run: cargo build --locked --release -p mncs-cli
+      - name: Install LLVM tools
         if: matrix.backend == 'mncs-llvm-ir'
         run: sudo apt-get update && sudo apt-get install -y llvm clang
-      - name: Download pinned executor
-        run: curl --fail --location --silent --show-error --retry 3 --max-time 300 https://github.com/epi13/mncs-harness/releases/download/toolchain/mncs-executor-066897e/mncs-executor-linux-x86_64 --output mncs-executor
-      - run: sha256sum --check docs/executor.sha256
-      - run: chmod +x mncs-executor
-      - name: framework-properties
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: ./mncs-executor test tests/native/framework_properties.mncs --library src --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json > /dev/null
-      - name: status-projection
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: ./mncs-executor test tests/native/status_projection.mncs --library src --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json > /dev/null
-      - name: terminal-projection
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: ./mncs-executor test tests/native/terminal_projection.mncs --library src --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json > /dev/null
-      - name: study-backend-repro
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/backend-repro.mncs > /dev/null
-      - name: study-charts-probe
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/charts-probe.mncs > /dev/null
-      - name: study-family-status
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/family_status.mncs > /dev/null
-      - name: study-first-layout
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/first-layout.mncs > /dev/null
-      - name: study-focused-tests
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/focused_tests.mncs > /dev/null
-      - name: study-full-demo
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/full-demo.mncs > /dev/null
-      - name: study-interaction-probe
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/interaction-probe.mncs > /dev/null
-      - name: study-render-probe
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study examples/render-probe.mncs > /dev/null
-      - name: study-charts
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/charts.mncs > /dev/null
-      - name: study-events
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/events.mncs > /dev/null
-      - name: study-focus
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/focus.mncs > /dev/null
-      - name: study-geometry
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/geometry.mncs > /dev/null
-      - name: study-layout
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/layout.mncs > /dev/null
-      - name: study-projection
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/projection.mncs > /dev/null
-      - name: study-render
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/render.mncs > /dev/null
-      - name: study-session
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/session.mncs > /dev/null
-      - name: study-terminal
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/terminal.mncs > /dev/null
-      - name: study-widgets
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor source-study src/widgets.mncs > /dev/null
-      - name: backend-repro
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/backend-repro.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/backend-repro.json --output-dir target/results/backend-repro/${{ matrix.backend }} > /dev/null
-      - name: family-status
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/family_status.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/family-status.json --output-dir target/results/family-status/${{ matrix.backend }} > /dev/null
-      - name: focused
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/focused_tests.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/focused.json --output-dir target/results/focused/${{ matrix.backend }} > /dev/null
-      - name: interaction-probe
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/interaction-probe.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/interaction-probe.json --output-dir target/results/interaction-probe/${{ matrix.backend }} > /dev/null
-      - name: layout-basic
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/full-demo.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/layout_basic.json --output-dir target/results/layout_basic/${{ matrix.backend }} > /dev/null
-      - name: render-probe
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/render-probe.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/render-probe.json --output-dir target/results/render-probe/${{ matrix.backend }} > /dev/null
-      - name: render-damage
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/full-demo.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/render_damage.json --output-dir target/results/render_damage/${{ matrix.backend }} > /dev/null
-      - name: weighted
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor experiment run examples/backend-repro.mncs --backend ${{ matrix.backend }} --corpus tests/corpora/weighted.json --output-dir target/results/weighted/${{ matrix.backend }} > /dev/null
-      - name: board-request
-        if: matrix.backend == 'mncs-research-bytecode'
-        run: env MNCS_LIBRARY_PATH=src:.:../mncs-stdlib/library ./mncs-executor execute examples/family_status.mncs examples/execution/family-status-request.json > /dev/null
+      - name: Verify native suites, source studies and corpus results
+        shell: bash
+        working-directory: mncs-tui
+        run: |
+          cli=../bootstrap/target/release/mncs
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            ln -s mncs ../bootstrap/target/release/mncs-gen10
+            export PATH="$PWD/../bootstrap/target/release:$PATH"
+            runner=()
+          else
+            runner=("$cli" run-launcher)
+          fi
+          mkdir -p target/receipts
+          tail -n +2 bin/mncs-tui > target/routes.json
+          if "${runner[@]}" bin/mncs-tui unknown; then exit 1; fi
+          if [[ "$BACKEND" == mncs-portable-wasm-mvp ]]; then
+            for suite in framework-properties terminal-projection status-projection; do
+              "${runner[@]}" bin/mncs-tui "$suite" --format json > "target/receipts/$suite.json"
+            done
+            jq -se '([.[].summary.passed]|add)==26 and all(.[]; .verdict=="PASS" and .execution.fallback==false and .execution.host_subprocesses==0 and .summary.passed==.selection.available_test_count)' target/receipts/{framework-properties,terminal-projection,status-projection}.json
+            while read -r name; do
+              "${runner[@]}" bin/mncs-tui "$name" </dev/null | jq -e 'select(.compilation_status=="completed" or .compilation_status=="completed_with_unresolved_obligations")|{identity,compilation_status}' > "target/receipts/$name.json"
+            done < <(jq -r '.contracts.tests[].test|select(startswith("study-"))' .mncs/project.json | tr -d '\r')
+            jq -se 'length == 18' target/receipts/study-*.json
+            "${runner[@]}" bin/mncs-tui board-request | jq -e 'select(.status=="returned" and (.returned[0].record.fields|map({key:.[0],value:.[1].integer.value})|from_entries)=={"pass_count":2,"fail_count":1,"unknown_count":1})|{status,returned}' > target/receipts/board.json
+          fi
+          diff -u <(printf '%s\n' tests/corpora/*.json | sort) <(jq -r '.routes[] | select(.prefix[0]=="experiment") | .prefix[4].relative | ltrimstr("../")' target/routes.json | tr -d '\r' | sort)
+          while read -r cmd name flag backend output out; do
+            echo "$name on $backend"
+            test "$out" = "target/results/$name/$BACKEND"
+            corpus=$(jq -r --arg n "$name" '.routes[$n].prefix[4].relative | ltrimstr("../")' target/routes.json | tr -d '\r')
+            "${runner[@]}" "$cmd" "$name" "$flag" "$backend" "$output" "$out" </dev/null > /dev/null
+            jq -e --arg b "$BACKEND" --slurpfile oracle "$corpus" '
+              select(.backend.name == $b and (.status == "PASS" or .status == "UNKNOWN"))
+              | select((.cases | map(.case_id) | sort) == ($oracle[0].cases | map(.id) | sort))
+              | select((.cases | length)>0 and all(.cases[]; .status_met==true and ((.status=="returned" and .expectation_met==true) or (.case_id=="single-weighted-layout" and .status=="budget_exhausted" and .expectation_met==null))))
+              | {identity,status,unresolved_reasons,cases:[.cases[]|{case_id,status,expectation_met,steps}]}' \
+              "$out/result.json" > "target/receipts/$name-$BACKEND.json"
+          done < <(jq -r --arg b "$BACKEND" '.contracts.tests[].command.argv | select(.[3]==$b) | @tsv' .mncs/project.json | tr -d '\r')
+          extra=0
+          if [[ "$BACKEND" == mncs-research-bytecode ]]; then extra=1; fi
+          jq -se --argjson e "$extra" 'length == 7+$e and ([.[].cases[]]|length)==34+$e and ([.[].cases[]|select(.status=="budget_exhausted")]|length)==$e' target/receipts/*-"$BACKEND".json
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: tui-${{ matrix.os }}-${{ matrix.backend }}
+          path: mncs-tui/target/receipts/*.json
+          if-no-files-found: error

@@ -1,0 +1,805 @@
+#!/usr/bin/env -S mncs-gen10 run-launcher
+{
+  "schema_version": "mncs.launcher/1",
+  "descriptor": "../applications/launcher.json",
+  "step_budget": 2000000,
+  "inspect_arguments": 1,
+  "routes": {
+    "framework-properties": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/framework_properties.mncs"
+        },
+        "--library",
+        {
+          "relative": "../src"
+        },
+        "--library",
+        {
+          "relative": "../."
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test/native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib/library"
+        }
+      ]
+    },
+    "status-projection": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/status_projection.mncs"
+        },
+        "--library",
+        {
+          "relative": "../src"
+        },
+        "--library",
+        {
+          "relative": "../."
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test/native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib/library"
+        }
+      ]
+    },
+    "terminal-projection": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/terminal_projection.mncs"
+        },
+        "--library",
+        {
+          "relative": "../src"
+        },
+        "--library",
+        {
+          "relative": "../."
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test/native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-stdlib/library"
+        }
+      ]
+    },
+    "study-backend-repro": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../examples/backend-repro.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-charts-probe": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../examples/charts-probe.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-family-status": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../examples/family_status.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-first-layout": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../examples/first-layout.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-focused-tests": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../examples/focused_tests.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-full-demo": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../examples/full-demo.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-interaction-probe": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../examples/interaction-probe.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-render-probe": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../examples/render-probe.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-charts": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../src/charts.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-events": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../src/events.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-focus": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../src/focus.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-geometry": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../src/geometry.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-layout": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../src/layout.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-projection": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../src/projection.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-render": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../src/render.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-session": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../src/session.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-terminal": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../src/terminal.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "study-widgets": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "source-study",
+        {
+          "relative": "../src/widgets.mncs"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "backend-repro": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "experiment",
+        "run",
+        {
+          "relative": "../examples/backend-repro.mncs"
+        },
+        "--corpus",
+        {
+          "relative": "../tests/corpora/backend-repro.json"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "family-status": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "experiment",
+        "run",
+        {
+          "relative": "../examples/family_status.mncs"
+        },
+        "--corpus",
+        {
+          "relative": "../tests/corpora/family-status.json"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "focused": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "experiment",
+        "run",
+        {
+          "relative": "../examples/focused_tests.mncs"
+        },
+        "--corpus",
+        {
+          "relative": "../tests/corpora/focused.json"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "interaction-probe": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "experiment",
+        "run",
+        {
+          "relative": "../examples/interaction-probe.mncs"
+        },
+        "--corpus",
+        {
+          "relative": "../tests/corpora/interaction-probe.json"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "layout_basic": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "experiment",
+        "run",
+        {
+          "relative": "../examples/full-demo.mncs"
+        },
+        "--corpus",
+        {
+          "relative": "../tests/corpora/layout_basic.json"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "render-probe": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "experiment",
+        "run",
+        {
+          "relative": "../examples/render-probe.mncs"
+        },
+        "--corpus",
+        {
+          "relative": "../tests/corpora/render-probe.json"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "render_damage": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "experiment",
+        "run",
+        {
+          "relative": "../examples/full-demo.mncs"
+        },
+        "--corpus",
+        {
+          "relative": "../tests/corpora/render_damage.json"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "weighted": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "experiment",
+        "run",
+        {
+          "relative": "../examples/backend-repro.mncs"
+        },
+        "--corpus",
+        {
+          "relative": "../tests/corpora/weighted.json"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    },
+    "board-request": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "execute",
+        {
+          "relative": "../examples/family_status.mncs"
+        },
+        {
+          "relative": "../examples/execution/family-status-request.json"
+        }
+      ],
+      "prepend_paths": {
+        "MNCS_LIBRARY_PATH": [
+          {
+            "relative": "../src",
+            "override_env": "MNCS_TUI_SRC"
+          },
+          {
+            "relative": ".."
+          },
+          {
+            "relative": "../../mncs-stdlib/library",
+            "override_env": "MNCS_TUI_STDLIB"
+          }
+        ]
+      }
+    }
+  }
+}

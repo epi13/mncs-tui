@@ -6,7 +6,7 @@
 Machine-native terminal UI framework for MNCS with constraint layout, structured rendering, input decoding, session transitions and bounded byte projection.
 
 ```bash
-../mncs-language/target/release/mncs test tests/native/terminal_projection.mncs --library src --library . --library ../mncs-test/native --library ../mncs-stdlib/library --format json
+bin/mncs-tui terminal-projection --format json
 ```
 
 Declared capabilities (declarations do not establish execution health):
@@ -152,9 +152,10 @@ git clone https://github.com/epi13/mncs-tui.git
 cd mncs-tui
 ```
 
-Use the MNCS CLI with the sibling `mncs-stdlib` and `mncs-test` checkouts.
+Use Gen-10 (mncs-gen10 on PATH) with the sibling `mncs-stdlib` and `mncs-test` checkouts.
 The command above runs the terminal suite. See [native testing](docs/native-testing.md)
-for the full inventory. CI verifies the pinned executor against `docs/executor.sha256`.
+for the full inventory. CI builds the pinned bootstrap and checks all five backends.
+On Windows use `mncs-gen10.exe run-launcher bin/mncs-tui terminal-projection --format json`.
 
 The board accepts observations from its caller. Atlas, Commons, Store and Forge
 retain authority over their data. See [projection ownership](docs/architecture.md).
