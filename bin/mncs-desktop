@@ -47,12 +47,21 @@ contracts=$defaults
 activity=
 mode=
 json=0
+canvas=0
+graphics=0
+tty_fd=''
+application=launcher
+view_args=()
 pointer=0
 observe=0
 tools=0
 save=1
 for opt in "$@"; do
   case $opt in
+    --tty-fd=[3-6]) tty_fd=${opt#*=} ;;
+    --canvas) canvas=1 ;;
+    --graphics) graphics=1 ;;
+    --application=*) application=${opt#*=}; [[ $application =~ ^[a-zA-Z0-9_-]{1,64}$ ]] || exit 2 ;;
     --catalog) catalog; exit ;;
     --contracts=*) contracts=${opt#*=} ;;
     --start=*|--attach=*|--capture=*) mode=${opt%%=*}; mode=${mode#--}; activity=${opt#*=}; [[ -n $activity ]] || exit 2 ;;
@@ -61,10 +70,19 @@ for opt in "$@"; do
     --observe) save=0; observe=1 ;;
     --pointer) pointer=1 ;;
     --temporary) save=0 ;;
-    --help) echo 'mncs-desktop [--catalog] [--contracts=A,B,C,D] [--start=NAME|--attach=NAME|--capture=NAME] [--tools] [--json] [--pointer] [--temporary | --observe]  m menu, q quit'; exit ;;
+    --help) echo 'mncs-desktop [--graphics | --tty-fd=3..6] [--application=NAME] [--catalog] [--contracts=A,B,C,D] [--start=NAME|--attach=NAME|--capture=NAME] [--tools] [--json] [--pointer] [--temporary | --observe]  m menu, q quit'; exit ;;
     *) echo "unknown option: $opt" >&2; exit 2 ;;
   esac
+  if [[ $opt != --graphics ]]; then view_args+=("$opt"); fi
 done
+if [[ -n $tty_fd ]]; then
+  [[ -t $tty_fd && -z $mode ]] && (( !json && !canvas && !graphics )) || exit 2
+fi
+if ((graphics)); then
+  [[ -z $mode ]] && (( !json && !canvas )) || exit 2
+  exec wish8.6 bin/desktop-canvas.tcl "${view_args[@]}"
+fi
+if ((canvas)); then [[ ! -t 0 && -z $mode ]] && (( !json )) || exit 2; fi
 if ((json)) && [[ -t 0 ]]; then echo "Supply keys on stdin for --json" >&2; exit 2; fi
 IFS=, read -ra requested <<<"$contracts"
 [[ ${#requested[@]} == 4 && $contracts =~ ^[a-zA-Z0-9._:-]{1,96}(,[a-zA-Z0-9._:-]{1,96}){3}$ ]] || { echo 'Expected four capability names' >&2; exit 2; }
@@ -76,7 +94,7 @@ if [[ -n $activity ]]; then
   mux=(tmux -L "mncs-desktop-v1-$activity" -f /dev/null)
   if [[ $mode == start ]]; then
     ((save && !observe && !json)) || { echo "Named activities require a persistent writer" >&2; exit 2; }
-    args=(bin/mncs-desktop "--contracts=$contracts")
+    args=(bin/mncs-desktop "--contracts=$contracts" "--application=$application")
     if ((tools)); then args+=(--tools); fi
     if ((pointer)); then args+=(--pointer); fi
     exec "${mux[@]}" new-session -d -s "$target" -c "$PWD" -e "MNCS_DESKTOP_ACTIVITY=$activity" "${args[@]}"
@@ -97,6 +115,7 @@ if ((save)); then
 fi
 work=$(mktemp -d)
 cleanup() {
+  if [[ -n ${app_pid:-} ]]; then stop_child; fi
   if [[ -n ${pid:-} ]]; then
     exec 8>&-
     wait "$pid" 2>/dev/null || :
@@ -169,6 +188,26 @@ paint_frame() {
   rpc "$request" || return 1
   jq -er 'select(.ok and .id=="paint") | .text' <<<"$reply"
 }
+native_request() {
+  local function=$1 arguments=$2 request
+  request=$(jq -cn --arg fn "$function" --argjson args "$arguments" '
+    {schema_version:"mncs.vm.session/1",id:"device",request:{schema_version:"0.1",
+     target:{module:"tui.desktop_core",function:$fn},step_budget:10000,
+     arguments:($args|map(if type=="boolean" then {boolean:{value:.}}
+        else {integer:{type:{bits:64,signed:false},value:.}} end))}}') || return 1
+  rpc "$request" || return 1
+  jq -ce 'select(.ok and .id=="device" and .result.execution.status=="returned") |
+    .result.execution.returned[0] | .integer.value // .sequence.values' <<<"$reply"
+}
+if [[ -n $tty_fd ]]; then
+  [[ -t $tty_fd && -r /proc/self/fdinfo/$tty_fd ]] || exit 2
+  flags=$(awk '/^flags:/{print $2}' "/proc/self/fdinfo/$tty_fd")
+  duplex=false
+  if (( (8#$flags & 3) == 2 )); then duplex=true; fi
+  handle=$(native_request terminal_descriptor "[$tty_fd,$duplex]")
+  [[ $handle == "$tty_fd" ]] || exit 2
+  exec 0<&"$handle" 1>&"$handle"
+fi
 leave=''
 if [[ -t 0 ]]; then
   enter=$(terminal_call terminal_bytes 1)
@@ -224,9 +263,12 @@ receipt='No verification this session'
 # All optional operations are rechecked for the exact live target. The
 # operator-configured Environment provider owns signature and revision checks.
 authorized() {
-  local verb target response
+  local verb target response extra=()
   [[ $tools == 1 && $observe == 0 && $session == ses_* && ${caps[owner]} != offline ]] || return 1
   case "$1" in
+    98) verb=execute; target=$(realpath -e -- "$descriptor") || return 1
+      [[ -n ${MNCS_DESKTOP_CLAIM:-} ]] || return 1
+      extra=(--claim-id "$MNCS_DESKTOP_CLAIM") ;;
     118) [[ ${repos[owner]} == mncs-tui ]] || return 1; verb=verify; target=mncs-tui ;;
     115) verb=execute; target=$(realpath -- "../${repos[owner]}") ;;
     111) verb="read"; target=$(realpath -e -- "$file") || return 1 ;;
@@ -237,7 +279,7 @@ authorized() {
   if [[ $verb == execute || $verb == verify ]]; then
     [[ -n ${MNCS_RELATIONS_CONFIG:-} ]] || return 1
   fi
-  response=$(timeout -k 2 45 mncs-env authority "$session" --consumer "$consumer" --action "$verb" --target "$target" 2>/dev/null) || return 1
+  response=$(timeout -k 2 45 mncs-env authority "$session" --consumer "$consumer" --action "$verb" --target "$target" "${extra[@]}" 2>/dev/null) || return 1
   jq -e --arg verb "$verb" --arg actor "$consumer" '
     .context.subject==$actor and .evaluation.verdict=="allow" and
     ($verb=="read" or (.evaluation.relations |
@@ -342,6 +384,58 @@ effects() {
 }
 # Only trusted labels and sanitized printable provider text reach the terminal.
 clean() { LC_ALL=C tr -cd ' -~\n'; }
+app_pid='' app_name='' app_status=idle registered=false
+stop_child() {
+  if [[ -n $app_pid ]]; then
+    if jobs -pr | grep -Fxq "$app_pid"; then kill -TERM "$app_pid" 2>/dev/null || :; fi
+    wait "$app_pid" 2>/dev/null || :
+    app_pid=''
+  fi
+}
+resolve_app() {
+  local base="../${repos[owner]}/applications"
+  descriptor="$base/$application.json"
+  registered=false
+  [[ ${caps[owner]} != offline && ! -L $base && -f $descriptor && ! -L $descriptor ]] || return 0
+  [[ $(stat -c %s "$descriptor") -le 16384 ]] || return 0
+  if identity=$(jq -ser 'select(length==1)|.[0]|
+    select(.schema_version=="mncs.native-application/1" and .profile=="0.19" and
+      .required_capabilities==[] and .environment_keys==[] and
+      (.source|test("^[a-zA-Z0-9_-]+[.]mncs$")) and
+      (.libraries|all(.=="." or .=="../../mncs-stdlib/library"))) |
+      .application_identity|select(test("^[a-zA-Z0-9._-]{1,120}$"))' "$descriptor" 2>/dev/null); then
+    registered=true
+  fi
+}
+lifecycle() {
+  local running=false finished=false allowed=false event rc=0
+  resolve_app
+  if [[ -n $app_pid ]] && ! jobs -pr | grep -Fxq "$app_pid"; then
+    wait "$app_pid" || rc=$?
+    app_pid=''
+    app_status="exit $rc"
+  fi
+  if [[ -n $app_pid ]]; then running=true; elif [[ -n $app_name ]]; then finished=true; fi
+  case $key in
+    98)
+      if [[ $registered == true && $running == false ]]; then
+        if authorized 98; then allowed=true; else notice='Application withheld: missing or denied authority'; fi
+      else notice='Application unavailable or already running'; fi ;;
+    112|101) ;;
+    *) return 0 ;;
+  esac
+  event=$(native_request application_event "[$key,$registered,$running,$finished,$allowed]")
+  case $event in
+    1)
+      app_name="${repos[owner]} / $identity / doc $doc"
+      app_status=running
+      (ulimit -c 0; exec timeout -k 2 60 mncs-gen10 run-app "$descriptor" --cache-dir "$work/application-cache" --step-budget 100000 -- "${caps[owner]}") </dev/null 7<&- 8>&- 9>&- > >(head -c 65536 >"$work/result") 2>&1 &
+      app_pid=$!
+      notice="Started $app_name" ;;
+    2) stop_child; app_status=cancelled; notice="Cancelled $app_name" ;;
+    3) notice="$app_name $app_status $(head -c 480 "$work/result" | clean)" ;;
+  esac
+}
 sample_status() {
   local status=""
   if [[ $clock == true ]]; then printf -v status '%(%H:%M:%S)T' -1; fi
@@ -372,7 +466,9 @@ draw() {
   if [[ $recovered == true ]]; then echo 'Invalid session. Defaults restored.'; fi
   if [[ -n $notice ]]; then printf '%s\n' "$notice"; fi
   if [[ $diagnostic == true ]]; then printf 'Failure | %s\n' "$receipt"; fi
+  if [[ -n $app_name ]]; then printf 'App %s | %s | p cancel, e result\n' "$app_name" "$app_status"; fi
   if [[ $menu == true ]]; then
+    if [[ $registered == true ]]; then echo "b run $identity (requires execute)"; fi
     echo '1 minimal  2 dev  3 ops  4 small  5 custom'
     echo 'a apply  c cancel  u undo  +/- split  g group  w workspace'
     if [[ $can_add == true ]]; then echo 'd open tab'; fi
@@ -408,13 +504,14 @@ draw() {
     git -C "../${repos[owner]}" status -sb -uno 2>/dev/null | sed -n '1,2p' | clean || echo 'offline'
   fi
 }
+canvas_rows=24 canvas_cols=80
 key=0
 resize=0
 trap 'resize=1' WINCH
 if [[ -t 0 ]]; then printf '%s' "$enter"; fi
 present() {
   local key=$1
-  rows=24 cols=80
+  rows=$canvas_rows cols=$canvas_cols
   if [[ -t 0 ]]; then
     read -r rows cols < <(stty size)
     if ((rows == 0 || cols == 0)); then rows=24 cols=80; fi
@@ -443,16 +540,25 @@ present() {
       frame 0
     fi
   elif [[ $key == 118 || $key == 115 || $key == 111 || $key == 102 || $key == 104 ]]; then notice='Unavailable in this context'; fi
+  lifecycle
   if ((save && key != 0 && pending == 0 && key != 114)) && [[ $bad == false ]]; then persist; fi
   if ((json)); then
-    jq -ce --arg repo "${repos[owner]}" --arg contract "${caps[owner]}" --arg notice "$notice" --argjson decision "$decision" '
+    jq -ce --arg repo "${repos[owner]}" --arg contract "${caps[owner]}" --arg notice "$notice" --arg app "$app_name" --arg status "$app_status" --argjson decision "$decision" '
       {schema_version:"mncs.tui.desktop-frame/1",artifact:.result.record.artifact_id,
-       repository:$repo,capability:$contract,notice:$notice,authority:$decision,frame:.result.execution.returned[0]}' <<<"$reply"
+       repository:$repo,capability:$contract,notice:$notice,authority:$decision,application:{origin:$app,status:$status},frame:.result.execution.returned[0]}' <<<"$reply"
     notice=''
     return
   fi
   status_bar=$(sample_status)
   output=$(paint_frame "$(draw | LC_ALL=C cut -b 1-512)")
+  if ((canvas)); then
+    if [[ $lower == false ]]; then status_bar=""; fi
+    controls=$(native_request toolbar "[$profile,$menu]" | jq -er '
+      map(.record.fields|map({key:.[0],value:(.[1]|if .integer then .integer.value else .boolean.value end)})|from_entries|[.x,.y,.width,.height,.key,.active]|join("/"))|join(",")')
+    printf '%s\t%s\t%s\n' "$controls" "$(printf %s "$output" | base64 -w0)" "$(printf %s "$status_bar" | base64 -w0)"
+    notice=''
+    return
+  fi
   if [[ -t 0 ]]; then printf '%s' "$repaint"; fi
   printf '%s\n' "$output"
   if [[ $lower == true ]]; then
@@ -476,6 +582,16 @@ while :; do
     done
   else
     IFS= read -rsn1 input || break
+  fi
+  if ((canvas)) && [[ $input == @ ]]; then
+    IFS= read -r -n 12 size || break
+    [[ $size =~ ^([1-9][0-9]{1,4})x([1-9][0-9]{1,4})$ ]] || exit 2
+    canvas_cols=$(( (BASH_REMATCH[1]-40)/9 ))
+    canvas_rows=$(( (BASH_REMATCH[2]-160)/18+2 ))
+    if ((canvas_rows<3)); then canvas_rows=3; fi
+    if ((canvas_cols<8)); then canvas_cols=8; fi
+    key=0
+    continue
   fi
   packet=${input:-$'\n'}
   if [[ $input == $'\033' ]]; then

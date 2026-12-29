@@ -266,3 +266,33 @@ fn anchor(rows:u64) -> (result:[byte;up_to 16]) {
     let y:u64 = select(rows > 999,999,select(rows <= 1,2,rows))-1;
     return [27,91,(48+y/100) as byte,(48+(y/10)%10) as byte,(48+y%10) as byte,59,49,72];
 }
+
+// Explicitly delegated, duplex terminal handles. The transport reserves
+// 7..9 for VM protocol and the writer lock. Never select a fallback handle.
+fn terminal_descriptor(fd:u64, duplex:bool) -> (result:u64) {
+    return select(duplex && fd >= 3 && fd <= 6,fd,0);
+}
+
+// A control owns both its visual geometry and its input binding.
+// The host paints these rectangles in logical pixels and routes hits by key.
+record Control { x:u64, y:u64, width:u64, height:u64, key:u64, active:bool }
+fn control(column:u64, row:u64, key:u64, active:bool) -> (result:Control) {
+    return Control { x:16+column*126,y:14+row*42,width:118,height:34,key:key,active:active };
+}
+fn toolbar(profile:u64, menu:bool) -> (result:[Control;12]) {
+    return [control(0,0,49,profile==1),control(1,0,50,profile==2),
+        control(2,0,51,profile==3),control(3,0,52,profile==4),
+        control(4,0,97,false),control(5,0,99,false),
+        control(0,1,119,false),control(1,1,116,false),control(2,1,103,false),
+        control(3,1,109,menu),control(4,1,105,false),control(5,1,117,false)];
+}
+
+// A single in-flight application per view. A receipt may be inspected
+// after exit. Refresh never launches a process or consumes a stale result.
+fn application_event(key:u64, registered:bool, running:bool, finished:bool, allowed:bool) -> (result:u64) {
+    if running && finished { return 0; }
+    if key == 98 && registered && allowed && !running { return 1; }
+    if key == 112 && running { return 2; }
+    if key == 101 && finished { return 3; }
+    return 0;
+}

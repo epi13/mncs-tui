@@ -220,7 +220,7 @@ retained memory after closure. This is not a long soak or a hardware budget
 for a Raspberry Pi. Input waits on an interactive TTY wake every 350 ms to
 deliver deferred resize signals. There is no independent background subscription
 service. Native FD effects, unrestricted application discovery, general
-service mutation, graphical rendering and Pi qualification remain separate
+service mutation and standalone Pi image packaging remain separate
 integration work.
 
 ## Interaction references
@@ -233,3 +233,83 @@ and [Awesome](https://awesomewm.org/) informed separating placement from keys.
 [tmux](https://github.com/tmux/tmux/wiki/Getting-Started) and
 [Screen](https://www.gnu.org/software/screen/manual/screen.pdf#page=49)
 distinguish a region from its content. These are design references only.
+## Linux devices and native applications
+
+From the TUI checkout, start one of the following. The second example
+gives the desktop an already-open duplex terminal. It works even with no
+standard input or standard output connected to that device.
+
+```bash
+bin/mncs-desktop --graphics
+bin/mncs-desktop --tty-fd=5 5<>/dev/tty </dev/null >/dev/null
+bin/mncs-desktop --tools --application=launcher
+```
+
+The VM selects a delegated terminal slot (3 through 6) after the provider
+checks TTY identity and duplex access. Slots 7 through 9 are private.
+Linux binds the selected handle, transfers bytes and reports dimensions.
+This is a mediated descriptor interface. Direct VM syscalls would require
+a stream effect in the serving runtime. The VM continues to decode packets
+and emit terminal sequences. The graphical client uses Tk 8.6 on a display
+with X support. Its canvas receives VM control rectangles, highlight
+state and bindings plus clipped text. Click Development, Apply and Inspect.
+Right-click for the contextual menu, scroll with the wheel or use the same
+keys as the terminal. The two clients restore the same committed state.
+Only one writer can hold a given store. Use --temporary for an independent
+preview. The canvas is a workstation projection, not a window compositor.
+
+On each event the adapter looks for applications/NAME.json in the selected
+provider. Only profile 0.19 native applications with no requested effects
+or environment keys and a local or standard library path are candidates.
+The default launcher receives the contract name as its sole argument.
+Press b to request execution, switch workspaces with w and press e to
+inspect the original activity's output. Press p to cancel the desktop's
+own outstanding job. Refresh with r to poll completion. No background
+polling is needed. Closing the writer stops its child. Detaching from the
+named session keeps the writer alive. One job and one transient result
+are retained per resident writer. Execution uses a 100000 step budget, a
+60 second timeout and a bounded local output file. The application label,
+origin document and status also accompany machine frames.
+
+The b action requires --tools, a live Environment session, a matching
+consumer and signed relations for execute on the absolute descriptor with
+a matching worktree claim selected by MNCS_DESKTOP_CLAIM. Discovery conveys no grant. The
+runner supplies no process, filesystem or time grants. As with the other
+local tools, use a trusted checkout. This adapter does not sandbox the
+compiler or defend against concurrent replacement of checkout files.
+
+## Physical qualification on 2026-12-28
+
+A Raspberry Pi Zero 2 W Rev 1.0 running 64-bit Debian served the compiled
+core using the Alpine ARM64 musl VM under a 128 MiB address space limit.
+Fedora provided SSH transport, registration snapshots and terminal
+devices. The runtime and compiled artifact were staged privately, checked
+with SHA-256 and removed. No source checkout or service was installed.
+
+* VM artifact identity `sha256:864adff6041662dffe9ba1af3f670b8ac3cf52d649f3cbce526099ed55cab2c7`.
+* With the TUI registration in an isolated test root, `2ati4aiq` produced
+  eight identical JSON frames on Fedora and ARM. Stream SHA-256 was
+  `74144022a75ad7ac2c4432f92b64da04ad799f327b886f437ba05f4ac2c170e2`.
+* The ARM VM reported 25936 KiB RSS and 31916 KiB high-water RSS after
+  two seconds. A second live run through descriptor 5 showed profile 4,
+  workspace 1/1 and split 0% after `4ai`. RSS was 25912 KiB.
+* These samples cover the VM and remote interaction. A standalone Pi
+  image still needs local device, discovery and persistence adapters.
+  The graphical display and application runner were tested on Fedora.
+
+Run `tests/desktop-platform.sh` for the local device and projection checks.
+
+The 23 native desktop regressions passed on Fedora and on the authenticated
+collamore02-windows Fabric worker. Job `mncs-control:abcfe8d1a6761fde0897`
+reported EXECUTED and exit 0. The Windows run covers the native core.
+The Linux PTY and graphics adapters require their respective host devices.
+The resident session suite also passed in a 128 MiB no-swap Fedora scope.
+
+An isolated temporary Environment checkout used a worktree claim on
+applications/launcher.json, an authenticated test participant and signed
+test-only Rights observations. The first unmatched effect deferred. The
+exact signed effect launched mncs.tui.launcher, returned terminal-ui with
+exit 0 after a workspace change and retained its originating provider.
+A second launch was cancelled. The next signed generation failed the
+right and the desktop withheld execution. These ephemeral test keys grant
+no access to a normal checkout.
