@@ -59,3 +59,11 @@ cmp "$tmp/initial" "$tmp/restored"
 test "$(<"$tmp/refusal")" != 124
 grep -q 'Error:' "$tmp/denied"
 echo 'PASS managed TTY refusal and unchanged termios'
+if env -u MNCS_DESKTOP_SESSION bin/mncs-terminal-request 5 >"$tmp/request"; then exit 1; fi
+jq -e '.status=="defer" and .grant.descriptor==5 and .grant.operations==["attach","extent","read","write"]' "$tmp/request" >/dev/null
+if bin/mncs-terminal-request 7; then exit 1; fi
+"${MNCS_VM:-../mncs-vm/target/release/mncs-vm}" compile applications/desktop_core.mncs --output "$tmp/core.vm" >"$tmp/core.json"
+for fd in 3 4 5 6; do
+  jq -e --arg fd "$fd" --arg artifact "$(jq -r .artifact_id "$tmp/core.json")" '.descriptor==($fd|tonumber) and .schema=="mncs.terminal/1" and .artifact==$artifact' "devices/grants/tty$fd.json" >/dev/null
+done
+echo 'PASS exact slot manifests and unsigned request refusal'

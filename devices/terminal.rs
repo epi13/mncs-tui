@@ -21,12 +21,66 @@ extern "C" fn stop(_: i32) {
 }
 
 // Provider decisions are obtained directly, never decoded from client packets.
+extern "C" {
+    fn mncs_terminal_authorize(
+        bound: u64,
+        requested: u64,
+        device: u64,
+        current: u64,
+        rights: u64,
+        operation: u64,
+        generation: u64,
+        live: u64,
+        remaining: u64,
+        bytes: u64,
+    ) -> u64;
+}
+fn device(fd: i32) -> Result<u64> {
+    let mut st: libc::stat = unsafe { std::mem::zeroed() };
+    if unsafe { libc::fstat(fd, &mut st) } != 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    Ok(st.st_rdev)
+}
 struct Lease {
+    bound: i32,
+    device: u64,
+    artifact: Value,
+    generation: u64,
     managed: bool,
     deadline: std::time::Instant,
     checkout: Option<(Value, Value)>,
 }
 impl Lease {
+    fn require(&mut self, fd: i32, op: u64, n: usize) -> Result<()> {
+        self.check()?;
+        let current = device(fd)?;
+        let remaining = if self.managed {
+            self.deadline
+                .saturating_duration_since(std::time::Instant::now())
+                .as_nanos() as u64
+        } else {
+            u64::MAX
+        };
+        let permit = unsafe {
+            mncs_terminal_authorize(
+                self.bound as u64,
+                fd as u64,
+                self.device,
+                current,
+                15,
+                op,
+                self.generation,
+                self.generation,
+                remaining,
+                n as u64,
+            )
+        };
+        if permit == 0 || permit != fd as u64 {
+            return Err("VM descriptor authority denied".into());
+        }
+        Ok(())
+    }
     fn check(&mut self) -> Result<()> {
         use std::{
             env,
@@ -51,7 +105,18 @@ impl Lease {
         if policy.get("basis").is_some_and(|v| v != "peer-quorum") {
             return Err("unsupported terminal clock".into());
         }
-        let target = std::fs::canonicalize("applications/desktop_core.mncs")?;
+        let target =
+            std::env::current_dir()?.join(format!("devices/grants/tty{}.json", self.bound));
+        if target.canonicalize()? != target {
+            return Err("aliased terminal grant".into());
+        }
+        let grant: Value = serde_json::from_reader(File::open(&target)?)?;
+        if grant
+            != json!({"schema":"mncs.terminal/1","descriptor":self.bound,"artifact":self.artifact,
+                     "operations":["attach","extent","read","write"]})
+        {
+            return Err("wrong terminal grant".into());
+        }
         let started = Instant::now();
         let output = Command::new("timeout")
             .args([
@@ -104,6 +169,7 @@ impl Lease {
             return Err("terminal checkout changed".into());
         }
         self.checkout = Some(current);
+        self.generation = self.generation.checked_add(1).ok_or("lease generation")?;
         let remaining = Duration::from_secs(at + 30) - now;
         self.deadline = sampled + remaining.min(Duration::from_secs(5));
         if Instant::now() >= self.deadline {
@@ -127,8 +193,19 @@ impl Drop for Tty {
     }
 }
 impl Tty {
+    fn send(&mut self, mut bytes: &[u8]) -> Result<()> {
+        while !bytes.is_empty() {
+            self.lease.require(self.file.as_raw_fd(), 4, bytes.len())?;
+            let n = self.file.write(bytes)?;
+            if n == 0 {
+                return Err("short terminal write".into());
+            }
+            bytes = &bytes[n..];
+        }
+        Ok(())
+    }
     fn extent(&mut self) -> Result<(u16, u16)> {
-        self.lease.check()?;
+        self.lease.require(self.file.as_raw_fd(), 2, 0)?;
         let mut size: libc::winsize = unsafe { std::mem::zeroed() };
         if unsafe { libc::ioctl(self.file.as_raw_fd(), libc::TIOCGWINSZ, &mut size) } < 0 {
             return Err(io::Error::last_os_error().into());
@@ -160,6 +237,7 @@ impl Tty {
             if data.is_empty() && self.extent()? != old {
                 break;
             }
+            self.lease.require(self.file.as_raw_fd(), 3, 0)?;
             let rc =
                 unsafe { libc::poll(p.as_mut_ptr(), 2, if data.is_empty() { 350 } else { 60 }) };
             if rc < 0 {
@@ -179,8 +257,10 @@ impl Tty {
                 break;
             }
             let mut b = [0u8];
-            self.lease.check()?;
-            self.file.read_exact(&mut b)?;
+            self.lease.require(self.file.as_raw_fd(), 3, 1)?;
+            if self.file.read(&mut b)? != 1 {
+                return Err("terminal closed".into());
+            }
             data.push(num(b[0] as u64));
             if (data.len() == 1 && b[0] != 27) || (data.len() >= 3 && (64..=126).contains(&b[0])) {
                 break;
@@ -240,12 +320,6 @@ fn main() -> Result<()> {
     if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
         return Err(io::Error::last_os_error().into());
     }
-    let mut lease = Lease {
-        managed,
-        deadline: std::time::Instant::now(),
-        checkout: None,
-    };
-    lease.check()?;
     let a = admit_owned(std::fs::read(path)?)?;
     let mut s = Session::open(&a);
     let (r, v) = call(
@@ -256,18 +330,16 @@ fn main() -> Result<()> {
     if v[0]["integer"]["value"] != fd {
         return Err("unbound TTY".into());
     }
-    // Bind attach, extent, read and write to this Session and its sole TTY.
-    for op in 1..=4 {
-        let allowed = native(
-            &mut s,
-            "terminal_effect",
-            json!([num(fd as u64),num(fd as u64),num(op),{"boolean":{"value":true}}]),
-        )?;
-        if allowed["integer"]["value"] != fd {
-            return Err("terminal effect denied".into());
-        }
-    }
-    lease.check()?;
+    let mut lease = Lease {
+        bound: fd,
+        device: device(fd)?,
+        artifact: r["artifact_id"].clone(),
+        generation: 1,
+        managed,
+        deadline: std::time::Instant::now(),
+        checkout: None,
+    };
+    lease.require(fd, 1, 0)?;
     let mut saved = unsafe { std::mem::zeroed() };
     if unsafe { libc::tcgetattr(fd, &mut saved) } != 0 {
         return Err(io::Error::last_os_error().into());
@@ -286,12 +358,13 @@ fn main() -> Result<()> {
         for sig in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
             libc::signal(sig, stop as *const () as usize);
         }
+        tty.lease.require(fd, 1, 0)?;
         if libc::tcsetattr(fd, libc::TCSANOW, &mode) != 0 {
             return Err(io::Error::last_os_error().into());
         }
     }
-    tty.lease.check()?;
-    tty.file.write_all(&control(&mut s, 1, pointer)?)?;
+
+    tty.send(&control(&mut s, 1, pointer)?)?;
     let clear = control(&mut s, 2, pointer)?;
     let mut extent = tty.extent()?;
     println!(
@@ -334,14 +407,14 @@ fn main() -> Result<()> {
                 }
                 text.push(ch);
             }
-            tty.lease.check()?;
+
             if msg["id"] == "paint" {
-                tty.file.write_all(&clear)?
+                tty.send(&clear)?
             } else {
-                tty.file.write_all(b"\r\n")?
+                tty.send(b"\r\n")?
             }
-            tty.lease.check()?;
-            tty.file.write_all(text.as_bytes())?;
+
+            tty.send(text.as_bytes())?;
         }
         record["arguments"] = Value::Null;
         record["returned"] = Value::Null;

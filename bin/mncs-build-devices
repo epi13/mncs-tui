@@ -38,11 +38,25 @@ PY
 fi
 if [[ ${1:-all} != --pixels ]]; then
   vm=../mncs-vm/target/release
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../mncs-compiler/tools python3 - "$scratch" <<'PY'
+import sys,json
+from pathlib import Path
+import gen9, mncs_c11_backend as c11
+import subprocess
+source=subprocess.check_output(['git','-C','../mncs-vm','show',
+    'f707b0853752e66c3020973c591611eb79584f71:src/vm/descriptor.mncs'])
+target='mncs:0.2:function:mncs.vm.descriptor.v1::authorize'
+out=Path(sys.argv[1])
+gen9.build([('descriptor.mncs',source)],target,gen9.GEN10_SEED,Path('../mncs-vm/target/release/mncs-vm').resolve(),out/'descriptor.json')
+emitter=c11.C11Emitter(c11.decode_dag_ssa_module(json.loads((out/'descriptor.json').read_bytes())))
+(out/'descriptor.c').write_text(emitter.emit_embedded_entry(target,require_arena_free=True))
+PY
+  cc -std=c11 -O2 -I"$scratch" -c devices/gate.c -o "$scratch/gate.o"
   # Exact dependency artifacts from this release. rustc rejects incompatible metadata.
   rustc --edition 2021 -C lto=thin -C opt-level=1 -L "dependency=$vm/deps" \
     --extern "mncs_vm=$vm/libmncs_vm.rlib" \
     --extern "serde_json=$vm/deps/libserde_json-608c6b7d91fe0d6b.rlib" \
     --extern "libc=$vm/deps/liblibc-62c4cb10a247aa96.rlib" \
-    devices/terminal.rs -o "$scratch/terminal"
-  mv "$scratch/terminal" "$out/"
+    -C "link-arg=$scratch/gate.o" devices/terminal.rs -o "$scratch/terminal"
+  mv "$scratch"/{terminal,descriptor.json} "$out/"
 fi

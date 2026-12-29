@@ -480,12 +480,19 @@ evidence allowed execution and a revoked generation denied relaunch.
 Use a trusted checkout, executable search path and Environment installation.
 The operator supplies an absolute MNCS_RELATIONS_CONFIG with independently
 provisioned peer-quorum evidence, MNCS_DESKTOP_CONSUMER, MNCS_DESKTOP_SESSION
-and MNCS_TERMINAL_CLAIM covering applications/desktop_core.mncs. Run
+and MNCS_TERMINAL_CLAIM covering devices/grants/tty5.json for slot 5.
+A grant for desktop_core.mncs alone no longer authorizes the terminal.
+Run the read-only preflight first. Its output is diagnostic and cannot be
+replayed as a credential.
+
+    bin/mncs-terminal-request 5
 
     bin/mncs-desktop --rights-tty=5 5<>/dev/tty </dev/null >/dev/null
 
-A managed launch requires a fresh signed execute decision for the desktop
-source in the active checkout. This entry requires the checkout, even when
+A managed launch requires a fresh signed execute decision targeting the
+exact slot manifest in the active checkout. The manifest names the admitted
+artifact and the complete duplex operation set. A different artifact, slot,
+operation list or aliased target is rejected. This entry requires the checkout, even when
 the portable package has a previously admitted artifact. The linked device
 checks the subject, resource, revision, snapshot and wall-clock freshness.
 Renewal pins the resource and revision. A denial ends the session and restores
@@ -495,10 +502,12 @@ limit. The underlying provider can take up to 15 seconds to respond.
 The boot-relative provider needs clock labels from Environment before use.
 
 With MNCS_RELATIONS_CONFIG set, --vm-tty also requires the managed path.
-Without it, --vm-tty is a local, explicitly delegated device. The native VM
-checks the handle and operation family at attachment. The provider signs
-desktop execution for the checkout scope. It does not sign an OS descriptor
-number or each read and write. Use a trusted launcher and codecs. The
+Without it, --vm-tty is a local, explicitly delegated device. The pinned native VM
+policy checks each physical operation against the bound slot, device,
+allowed operations, remaining lease and transfer size. The signature binds
+the slot manifest through the checkout, revision, target and claim scope.
+One grant covers the listed operations. It does not sign individual bytes.
+Restoring the pre-session mode and fixed leave sequence is unconditional. Use a trusted launcher and codecs. The
 transport is not a sandbox for untrusted host code. The VM process closes
 its device on exec and the parent drops its copy after starting the pipeline.
 Restoration runs even on denial. No private signer material belongs in
@@ -519,7 +528,9 @@ Run ./start --graphics in the extracted mncs-pi directory on a Debian
 ARM64 system with SDL2. Use ./start for the portable terminal. Alpine
 needs a musl build of the SDL device and SDL2 in the image. Its VM and
 terminal library must share a compatible target and release ABI for
-the linked Rust device. The ARM64 archive has no linked Rust terminal.
+the linked Rust device. The linked ARM64 archive
+now supplies that device. Use ./start --vm-tty=5 5<>/dev/tty with the
+portable input and output streams redirected to /dev/null.
 
 On a Pi Zero 2 W the software display replay used four pointer events
 and close under a 128 MiB per-process address limit. Five frames took
@@ -527,3 +538,48 @@ and close under a 128 MiB per-process address limit. Five frames took
 outside the clock digits. The uninstrumented ARM64 window process reached
 9728 KiB RSS on the dummy video driver. This measures only that process.
 Physical monitor output and production signing need separate evidence.
+
+## Operator signing and deployment
+
+Personal approval establishes intent. The Rights service also needs a
+verifiable participant, session, effect and a revocable observation.
+The operator authenticates the principal through Environment and acquires
+a claim for the selected slot in the intended checkout. Run the preflight
+in that context. A missing session, claim or provider gives a deferred
+request. The consumer name alone is not a participant identity.
+
+The operator of the existing Rights service uses its independently trusted
+evidence key and pinned peer heads. For the exact authority request, sign
+the existing Right and other required relation observations against the
+Environment-reported checkout resource, revision, execute action, session
+and authenticated principal. Publish the complete successor bundle and
+peer reports using the signed-provider protocol in mncs-rights-provenance.
+The workspace and desktop must never issue their own trusted approvals.
+A new installation needs independent provisioning of those keys and a
+verified first head before provider.initialize is run once. Never initialize
+over an existing checkpoint or import qualification keys. No key material
+is bundled. An observed preflight still requires a new check at attach.
+
+## ARM64 linked device qualification
+
+The device build reads the canonical descriptor source from the adjacent
+VM Git object f707b0853752e66c3020973c591611eb79584f71. Gen-10 emits
+the embedded C11 gate, linked with the device on both CPUs. A fresh clone
+must include this object. The session ABI uses the existing compatibility
+library. For ARM64 the build used its frozen pre-conversion source
+062e3dfc2b80fdf3b40e3b052bc27200915fe2eb, the stage0 language dependencies,
+Rust 1.99.1 build-std for aarch64-unknown-linux-gnu and the Pi Debian
+glibc 2.36 runtime. No retired VM sources are installed into the native
+repository. The binary is not a musl-native Alpine build.
+
+On the Zero 2 W a real PTY under a 128 MiB per-process virtual limit
+reported descriptor 5 and a 34852 KiB high-water mark in the linked
+process. The first frame appeared at 4.74 seconds. Resizing from 80 to
+68 columns, selecting Compact and quitting restored the original termios.
+This local delegation test did not provision a production signer on the Pi.
+
+Physical display qualification remains open. Automatic detection reported
+no EDID or modes. A temporary digital override produced an active TMDS
+encoder and an 800 by 600 XR24 scanout. The operator saw no picture.
+Automatic detection was restored. Do not count a framebuffer as proof
+of visible output.
