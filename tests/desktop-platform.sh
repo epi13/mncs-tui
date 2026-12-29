@@ -28,7 +28,7 @@ printf bq | bin/mncs-desktop --temporary --json |
   jq -es 'last | .application.status=="idle" and .authority==null and (.notice|contains("withheld"))' >/dev/null
 echo 'PASS delegated PTY, graphical controls, semantic parity and denied application'
 printf 'n2byq' | bin/mncs-desktop --temporary --json >"$tmp/apps"
-jq -es '.[1].notice=="Selected mncs.tui.launcher" and
+jq -es '.[1].notice=="Selected mncs.tui.desktop" and
   (.[3].notice|contains("previewing")) and .[4].application.status=="idle"' "$tmp/apps" >/dev/null
 echo 'PASS application selection and preview isolation'
 tail -1 "$tmp/frames" | cut -f4 | grep -q '3/16/398/760/110/'

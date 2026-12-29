@@ -1,0 +1,232 @@
+// Linux binding for the installed VM library. No interpreter or desktop state.
+// The same admitted Session that evaluates the UI reads and writes the TTY.
+use mncs_vm::{
+    admit::admit_owned,
+    capability::CapabilityEnv,
+    session::{CallSpec, Session},
+    value::to_wire,
+};
+use serde_json::{json, Value};
+use std::{
+    fs::File,
+    io::{self, BufRead, Read, Write},
+    os::fd::{AsRawFd, FromRawFd},
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+static STOP: AtomicBool = AtomicBool::new(false);
+extern "C" fn stop(_: i32) {
+    STOP.store(true, Ordering::Relaxed);
+}
+
+struct Tty {
+    file: File,
+    saved: libc::termios,
+    leave: Vec<u8>,
+}
+impl Drop for Tty {
+    fn drop(&mut self) {
+        unsafe {
+            libc::tcsetattr(self.file.as_raw_fd(), libc::TCSANOW, &self.saved);
+        }
+        let _ = self.file.write_all(&self.leave);
+    }
+}
+impl Tty {
+    fn extent(&self) -> Result<(u16, u16)> {
+        let mut size: libc::winsize = unsafe { std::mem::zeroed() };
+        if unsafe { libc::ioctl(self.file.as_raw_fd(), libc::TIOCGWINSZ, &mut size) } < 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        Ok(if size.ws_row == 0 || size.ws_col == 0 {
+            (24, 80)
+        } else {
+            (size.ws_row, size.ws_col)
+        })
+    }
+    fn packet(&mut self, old: (u16, u16)) -> Result<Vec<Value>> {
+        let mut data = Vec::new();
+        let mut p = [
+            libc::pollfd {
+                fd: self.file.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: 0,
+                events: 0,
+                revents: 0,
+            },
+        ];
+        while data.len() < 24 {
+            if STOP.load(Ordering::Relaxed) {
+                return Err("interrupted".into());
+            }
+            if data.is_empty() && self.extent()? != old {
+                break;
+            }
+            let rc =
+                unsafe { libc::poll(p.as_mut_ptr(), 2, if data.is_empty() { 350 } else { 60 }) };
+            if rc < 0 {
+                let e = io::Error::last_os_error();
+                if e.kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return Err(e.into());
+            }
+            if p[1].revents != 0 {
+                return Err("session closed".into());
+            }
+            if rc == 0 {
+                if data.is_empty() {
+                    continue;
+                }
+                break;
+            }
+            let mut b = [0u8];
+            self.file.read_exact(&mut b)?;
+            data.push(num(b[0] as u64));
+            if (data.len() == 1 && b[0] != 27) || (data.len() >= 3 && (64..=126).contains(&b[0])) {
+                break;
+            }
+        }
+        Ok(data)
+    }
+}
+fn num(n: u64) -> Value {
+    json!({"integer":{"type":{"bits":64,"signed":false},"value":n}})
+}
+fn call(s: &mut Session<'_>, req: Value) -> Result<(Value, Value)> {
+    let spec =
+        CallSpec::from_request(serde_json::from_value(req)?, None).map_err(io::Error::other)?;
+    let (_, r) = s.call(&CapabilityEnv::empty(), spec);
+    let values = r.returned.iter().map(to_wire).collect::<Vec<_>>();
+    let record = serde_json::to_value(r)?;
+    if record["outcome"]["kind"] != "completed" || values.len() != 1 {
+        return Err("VM request refused".into());
+    }
+    Ok((record, serde_json::to_value(values)?))
+}
+fn native(s: &mut Session<'_>, name: &str, args: Value) -> Result<Value> {
+    let (_, v) = call(
+        s,
+        json!({"schema_version":"0.1","target":{"module":"tui.desktop_core","function":name},
+                            "arguments":args,"step_budget":100000}),
+    )?;
+    Ok(v[0].clone())
+}
+fn control(s: &mut Session<'_>, op: u64, pointer: bool) -> Result<Vec<u8>> {
+    let v = native(
+        s,
+        "terminal_bytes",
+        json!([num(op),{"boolean":{"value":pointer}}]),
+    )?;
+    v["sequence"]["values"]
+        .as_array()
+        .ok_or("bad bytes")?
+        .iter()
+        .map(|x| Ok(u8::try_from(x["byte"]["value"].as_u64().ok_or("byte")?)?))
+        .collect()
+}
+fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    let path = args.next().ok_or("artifact")?;
+    let fd: i32 = args.next().ok_or("descriptor")?.parse()?;
+    let pointer = args.next().as_deref() == Some("1");
+    if !(3..=6).contains(&fd)
+        || unsafe { libc::isatty(fd) } != 1
+        || unsafe { libc::fcntl(fd, libc::F_GETFL) } & libc::O_ACCMODE != libc::O_RDWR
+    {
+        return Err("expected duplex TTY".into());
+    }
+    let a = admit_owned(std::fs::read(path)?)?;
+    let mut s = Session::open(&a);
+    let (r, v) = call(
+        &mut s,
+        json!({"schema_version":"0.1","target":{"module":"tui.desktop_core","function":"terminal_descriptor"},
+        "arguments":[num(fd as u64),{"boolean":{"value":true}}],"step_budget":10000}),
+    )?;
+    if v[0]["integer"]["value"] != fd {
+        return Err("unbound TTY".into());
+    }
+    let mut saved = unsafe { std::mem::zeroed() };
+    if unsafe { libc::tcgetattr(fd, &mut saved) } != 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    let mut tty = Tty {
+        file: unsafe { File::from_raw_fd(fd) },
+        saved,
+        leave: control(&mut s, 3, pointer)?,
+    };
+    let mut mode = saved;
+    mode.c_lflag &= !(libc::ECHO | libc::ICANON);
+    mode.c_cc[libc::VMIN] = 1;
+    mode.c_cc[libc::VTIME] = 0;
+    unsafe {
+        for sig in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+            libc::signal(sig, stop as *const () as usize);
+        }
+        if libc::tcsetattr(fd, libc::TCSANOW, &mode) != 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+    }
+    tty.file.write_all(&control(&mut s, 1, pointer)?)?;
+    let clear = control(&mut s, 2, pointer)?;
+    let mut extent = tty.extent()?;
+    println!(
+        "{}",
+        json!({"schema_version":"mncs.vm.session/1","artifact_id":r["artifact_id"],"rows":extent.0,"cols":extent.1})
+    );
+    let mut input = io::stdin().lock();
+    loop {
+        let mut line = String::new();
+        if input.by_ref().take(262145).read_line(&mut line)? == 0 || STOP.load(Ordering::Relaxed) {
+            break;
+        }
+        if line.len() > 262144 {
+            return Err("oversize".into());
+        }
+        let msg: Value = serde_json::from_str(&line)?;
+        if msg["id"] == "tty-read" {
+            let bytes = tty.packet(extent)?;
+            extent = tty.extent()?;
+            let key = native(&mut s, "key_event", json!([{"sequence":{"values":bytes}}]))?;
+            println!(
+                "{}",
+                json!({"id":"tty-read","key":key["integer"]["value"],"rows":extent.0,"cols":extent.1})
+            );
+            continue;
+        }
+        let (mut record, values) = call(&mut s, msg["request"].clone())?;
+        if msg["id"] == "paint" || msg["id"] == "footer" {
+            if record["callable_name"] != "tui.desktop_core::paint" {
+                return Err("invalid paint binding".into());
+            }
+            let mut text = String::new();
+            for cp in values[0]["sequence"]["values"].as_array().ok_or("paint")? {
+                let ch = char::from_u32(u32::try_from(
+                    cp["integer"]["value"].as_u64().ok_or("glyph")?,
+                )?)
+                .ok_or("character")?;
+                if ch.is_control() && ch != '\n' {
+                    return Err("control".into());
+                }
+                text.push(ch);
+            }
+            if msg["id"] == "paint" {
+                tty.file.write_all(&clear)?
+            } else {
+                tty.file.write_all(b"\r\n")?
+            }
+            tty.file.write_all(text.as_bytes())?;
+        }
+        record["arguments"] = Value::Null;
+        record["returned"] = Value::Null;
+        println!(
+            "{}",
+            json!({"id":msg["id"],"ok":true,"result":{"record":record,"execution":{"status":"returned","returned":values}}})
+        );
+    }
+    Ok(())
+}

@@ -11,7 +11,55 @@ proc send {key} {
     global channel
     if {[catch {puts -nonewline $channel $key; flush $channel}]} {exit 1}
 }
+# The transport packs text cells and supplies a PhotoImage blit target.
+# The generated MNCS entry point owns coverage, color and glyph placement.
+proc render {controls layers slots} {
+    global labels hitboxes
+    set hitboxes {}
+    set packets {}
+    foreach item [split $layers ,] {
+        lassign [split $item /] slot x y w h ink paper
+        if {$slot == 0} {set width $w; set height $h}
+        set grid ""
+        foreach row [lrange [split [lindex $slots $slot] "\n"] 0 31] {
+            append grid [format "%-128.128s" [regsub -all {[^ -~]} $row ?]]
+        }
+        lappend packets "$x $y $w $h $ink $paper 0 [string length $grid]\n$grid"
+    }
+    foreach item [split $controls ,] {
+        lassign [split $item /] x y w h code active
+        set label [dict get $labels $code]
+        set paper [expr {$active ? 0x126c68 : 0x243547}]
+        lappend packets "$x $y $w $h 16054524 $paper 1 [string length $label]\n$label"
+        lappend hitboxes [list $x $y [expr {$x+$w}] [expr {$y+$h}] $code]
+    }
+    set pipe [open {| target/devices/pixels target/devices/atlas} r+]
+    fconfigure $pipe -translation binary -encoding binary
+    puts $pipe "$width $height [llength $packets]"
+    puts -nonewline $pipe [join $packets ""]
+    close $pipe write
+    set rgb [read $pipe]
+    close $pipe
+    if {![string match "P6*" $rgb]} {error "MNCS pixel device failed"}
+    if {![llength [info commands frameImage]]} {image create photo frameImage}
+    frameImage configure -data $rgb -format ppm
+    .c create image 0 0 -anchor nw -image frameImage
+}
+proc hit {x y} {
+    global hitboxes
+    foreach rect $hitboxes {
+        lassign $rect left top right bottom code
+        if {$x >= $left && $x < $right && $y >= $top && $y < $bottom} {
+            send [format %c $code]
+            return
+        }
+    }
+}
+set hitboxes {}
+if {![info exists env(MNCS_TK_VECTOR)]} {bind .c <Button-1> {hit %x %y}}
+wm maxsize . 4096 2160
 proc receive {} {
+    global env
     global channel labels
     if {[gets $channel line] < 0} {
         if {[eof $channel]} {exit}
@@ -22,6 +70,10 @@ proc receive {} {
     set lines [split [encoding convertfrom utf-8 [binary decode base64 $content]] "\n"]
     set slots [list "" [lindex $lines 0] [join [lrange $lines 1 end] "\n"] \
         [binary decode base64 $terminal] "[binary decode base64 $status]    Right-click for menu    q to exit"]
+    if {![info exists env(MNCS_TK_VECTOR)]} {
+        render $controls $layers $slots
+        return
+    }
     foreach item [split $layers ,] {
         lassign [split $item /] slot x y w h ink paper
         if {$h == 0 || $w == 0} continue

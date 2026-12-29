@@ -1,0 +1,29 @@
+mncs 0.19;
+module tui.raster;
+
+// Coverage atlas: 96 fixed 9 by 18 cells. Text rows use 128-byte pitch.
+// This kernel is compiled once and called for each covered sample.
+fn blend(a:u64, b:u64, alpha:u64) -> (result:u64) {
+    return ((a%256)*alpha + (b%256)*(255-alpha) + 127)/255;
+}
+fn pixel(x:u64, y:u64, w:u64, h:u64, ink:u64, paper:u64, centered:u64,
+    text:[byte;up_to 4096], atlas:[byte;up_to 4096]) -> (result:u64) {
+    if x >= w || y >= h { return 0; }
+    let title:bool = centered == 1;
+    let size:u64 = text.len*9;
+    let left:u64 = select(title,(select(w > size,w,size)-size)/2,9);
+    let top:u64 = select(title,(select(h > 18,h,18)-18)/2,6);
+    if x < left || y < top { return paper; }
+    let u:u64 = x-left;
+    let v:u64 = y-top;
+    if u/9 >= 128 || v/18 >= 32 { return paper; }
+    let index:u64 = (v/18)*128 + u/9;
+    if index >= text.len { return paper; }
+    let ch:u64 = text[index] as u64;
+    if ch < 33 || ch > 127 { return paper; }
+    let at:u64 = (ch-32)*162 + (v%18)*9 + u%9;
+    if at/4 >= atlas.len { return paper; }
+    let shift:u64 = select(at%4==0,1,select(at%4==1,4,select(at%4==2,16,64)));
+    let a:u64 = (((atlas[at/4] as u64)/shift)%4)*85;
+    return blend(ink/65536,paper/65536,a)*65536 + blend(ink/256,paper/256,a)*256 + blend(ink,paper,a);
+}

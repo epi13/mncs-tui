@@ -155,9 +155,9 @@ alternate-screen, cursor, pointer, repaint and status placement sequences.
 It clips provider text, removes terminal controls and handles common wide
 and combining characters. Frames carry up to 1,024 scalars and 160 columns.
 Input packets carry at most 24 scalars. This is not full grapheme shaping.
-Bash still transfers bytes through file descriptors, collects bounded lines,
+In the portable path Bash transfers bytes through file descriptors, collects bounded lines,
 reads dimensions and handles signals. jq frames the resident VM protocol.
-The current VM serve contract exposes no direct TTY descriptor operations.
+The stock VM serve executable exposes no direct TTY operation. The linked Linux device below supplies it.
 The service has no network listener. The input timeout handles resize events
 without polling providers. The shell adapter presents labels and executes
 the small fixed set of authorized effects.
@@ -235,22 +235,23 @@ and [Awesome](https://awesomewm.org/) informed separating placement from keys.
 distinguish a region from its content. These are design references only.
 ## Linux devices and native applications
 
-From the TUI checkout, start one of the following. The second example
+From the TUI checkout, build once and start one of the following. The --vm-tty example
 gives the desktop an already-open duplex terminal. It works even with no
 standard input or standard output connected to that device.
 
 ```bash
+bin/mncs-build-devices
 bin/mncs-desktop --graphics
+bin/mncs-desktop --vm-tty=5 5<>/dev/tty </dev/null >/dev/null
 bin/mncs-desktop --tty-fd=5 5<>/dev/tty </dev/null >/dev/null
 bin/mncs-desktop --tools --application=launcher
 ```
 
 The VM selects a delegated terminal slot (3 through 6) after the provider
 checks TTY identity and duplex access. Slots 7 through 9 are private.
-Linux binds the selected handle, transfers bytes and reports dimensions.
-This is a mediated descriptor interface. Direct VM syscalls would require
-a stream effect in the serving runtime. The VM continues to decode packets
-and emit terminal sequences. The graphical client uses Tk 8.6 on a display
+In --vm-tty the linked VM process reads and writes the selected handle,
+queries dimensions, and restores the TTY. In --tty-fd the Bash adapter
+transfers bytes. Both use the admitted packet decoder and terminal controls. The graphical client uses Tk 8.6 on a display
 with X support. Its canvas receives VM control rectangles, highlight
 state and bindings plus clipped text. Click Development, Apply and Inspect.
 Right-click for the contextual menu, scroll with the wheel or use the same
@@ -259,8 +260,9 @@ Only one writer can hold a given store. Use --temporary for an independent
 preview. The canvas is a workstation projection, not a window compositor.
 
 On each event the adapter looks for applications/NAME.json in the selected
-provider. Only profile 0.19 native applications with no requested effects
-or environment keys and a local or standard library path are candidates.
+provider. Profile 0.19 descriptors can request LINES. The default admits
+only applications with no capabilities. The explicit binding options below
+support applications with data effects.
 The default launcher receives the contract name as its sole argument.
 Press b to request execution, switch workspaces with w and press e to
 inspect the original activity's output. Press p to cancel the desktop's
@@ -270,8 +272,8 @@ named session keeps the writer alive. Each of four provider slots retains one jo
 compatible applications in the focused repository (at most 64 descriptor
 candidates). Press y to select the next occupied job independently of
 workspace focus. A launch replaces only its own completed slot. The
-desktop refuses launches during configuration preview. Execution uses a 100000 step budget, a
-60 second timeout and a bounded local output file. The application label,
+desktop refuses launches during configuration preview. Unbound execution uses a 100000 step budget, a
+120 second timeout and a bounded local output file. The application label,
 origin document and status also accompany machine frames.
 
 The b action requires --tools, a live Environment session, a matching
@@ -279,10 +281,9 @@ consumer and signed relations for execute on the absolute descriptor with
 a matching worktree claim selected by MNCS_DESKTOP_CLAIM. For multiple
 providers set MNCS_DESKTOP_CLAIMS to a JSON object mapping absolute
 descriptor paths to live claim IDs. A missing entry fails closed.
-Discovery conveys no grant. The
-runner supplies no process, filesystem or time grants. As with the other
-local tools, use a trusted checkout. This adapter does not sandbox the
-compiler or defend against concurrent replacement of checkout files.
+Discovery conveys no grant. Use a trusted checkout and compiler. The
+plain launcher does not sandbox the compiler. Neither route defends
+against concurrent replacement of trusted checkout files.
 
 ## Remote VM qualification on 2026-12-28
 
@@ -354,7 +355,7 @@ preview. No root access or service installation is required.
 The native scene function returns five ordered layers with content slots,
 bounds, ink and paper. The terminal region follows the same split as the
 text projection. The menu takes the full document region while visible.
-Tk rasterizes these records and forwards input. The terminal area in this
+The original Tk raster path remains available via --tk-graphics. The terminal area in this
 graphical projection shows repository status, not a shell emulator.
 Native terminal_descriptor delegates a duplex device. Linux still owns
 read, write and resize system calls. Environment pressure
@@ -381,3 +382,95 @@ two-checkout fixture launched the TUI and Debug descriptors, cycled the
 job selection, received terminal-ui and debugger with exit 0, then refused
 the next launch on revoked evidence. The fixture does not authorize other
 checkouts. The graphical pointer run reached Debug document 201.
+
+## Linked terminal and native pixels on Fedora
+
+Build with `bin/mncs-build-devices` from the checkout or choose just
+`--terminal` or `--pixels`. The installed build uses the adjacent VM
+release library (SHA-256
+`d5bc04a105d36f060cde41534f96e5c4bf74f7597d67e12d7a81c54579876e43`),
+its matching Rust metadata and thin LTO. The exact dependency names in
+the build script belong to that release. A clean source-only checkout
+does not supply these archived build products. Use a matching prebuilt
+device package or rebuild against a compatible release. The stock VM
+checkout and compiler source are unchanged.
+
+The terminal adapter embeds the existing VM library and calls Session
+on one admitted artifact for descriptor admission, input, layout and
+paint. It performs Linux read, write, poll, ioctl and termios operations
+inside that process. The host session protocol still transports provider
+data to the desktop. Shell-specific interactive pager and split commands
+need the portable TTY path. This integration does not add fd_read as a
+general language builtin or change the VM effect log. Environment pressure
+prs_d8116e7cae424b50 remains applicable to that interface.
+
+For graphics the Gen-10 compiler emits and admits the raster kernel.
+The existing C11 backend lowers it to an arena-free native entry.
+The device build imports a local monospace font with fontconfig and
+Pillow. MNCS maps coordinates to cells, clips samples and blends RGB
+from 2-bit coverage. The device adapter allocates and transports the PPM
+frame. Tk displays the finished bitmap and forwards input. The renderer
+accepts up to 4096 by 2160 pixels, 32 regions, 128 columns and 32 rows
+per text region. Non-ASCII glyphs in this atlas render as question marks.
+The portable text path retains Unicode handling.
+
+To package matching local binaries use
+`bin/mncs-desktop-pack --with-devices NEW_DIRECTORY`. This adds the
+release VM and built devices to the checksum list. Run bin/mncs-desktop
+inside the packaged mncs-tui directory. The Linux binaries are specific
+to the build host architecture. The earlier ARM64 package retains its
+portable device interface.
+
+## Scoped data applications
+
+The provider declares capability names. The operator supplies a matching
+identity and exact set of bindings. For example, with an authenticated
+session, signed relations and the claim on the Service plan descriptor,
+run this from mncs-tui and press b, then e after completion.
+
+```bash
+bin/mncs-desktop --tools --temporary \
+  --contracts=resident-query-service,terminal-ui,debugger,family-map \
+  --application=plan --app-bind=mncs-service.plan \
+  --app-records=records --app-input=tests/suite.json \
+  --app-arg=all --app-arg=both --app-arg=plan.json --app-output=plan.json
+```
+
+Use --app-records=NAME for structured data, --app-read=NAME=FILE for
+a read grant and --app-fs=NAME=DIR for a directory inside the private
+workspace. Add files inside that directory with --app-input=DIR/FILE.
+Directory grants never mount the entire checkout. Inputs, including any
+additional local module files, are checked for read authority one at a
+time and mounted read-only. The operator selects up to 16 inputs of 2 MiB
+each, 8 distinct capabilities and 32 arguments. Paths must stay inside
+the selected provider. Duplicate names, mismatched identities, missing
+claims and mismatched capability sets fail closed. Process grants,
+network access and unrestricted environment passthrough are unavailable.
+
+Bound jobs require Linux bubblewrap, use a cleared environment with LINES,
+an isolated PID and network namespace, a private writable job directory,
+the compiler, system libraries, standard library and selected sources.
+Execution is limited to 120 million steps and defaults to 120 seconds.
+Use --app-timeout=SECONDS for a bound job (1 through 300). The visible
+result is a bounded preview and, for a selected JSON output, its SHA-256.
+The result expires on replacement or session exit. The signed decision
+covers the descriptor, checkout observation and claim. Runtime arguments
+are operator input, not independently signed. A fresh decision is required
+for each launch. Revocation does not terminate an already running job.
+
+## Device verification
+
+Run tests/desktop-devices.sh after building. It checks read, write and
+TIOCGWINSZ on descriptor 5 in the linked session process with strace,
+including a resize to 68 columns, key routing, terminal restoration,
+pixel output, bounds and invalid grant rejection. The interactive image
+test clicked Development, Apply, Workspace and Inspect and reached Debug
+document 201. Fedora and collamore02-windows passed all 27 native cases.
+The Windows receipt was
+`e4c5a3a05d959d7c0513f9029f6ac0009c4d5996fd318e5adc40810b89c98e05`
+with EXECUTED and exit 0. Linux device tests run separately.
+
+In an isolated checkout the real Service planner produced 52 steps with
+SHA-256 `40f6aa56e462d184e3de57701ddaf9a136bf3c82e9d25b60f20da25aa182b523`,
+identical to a separately executed reference. Test-only signed Environment
+evidence allowed execution and a revoked generation denied relaunch.

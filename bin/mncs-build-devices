@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Reuse authenticated local Gen-10 compiler and the installed VM release ABI.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+out=$PWD/target/devices
+mkdir -p "$out"
+scratch=$(mktemp -d "$out/.build.XXXXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+case ${1:-all} in all|--pixels|--terminal) ;; *) exit 2 ;; esac
+if [[ ${1:-all} != --terminal ]]; then
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../mncs-compiler/tools python3 - "$scratch" <<'PY'
+import sys,json
+from pathlib import Path
+import gen9, mncs_c11_backend as c11
+path=Path('applications/raster.mncs')
+target='mncs:0.2:function:tui.raster::pixel'
+out=Path(sys.argv[1])
+gen9.build([('raster.mncs',path.read_bytes())],target,gen9.GEN10_SEED,Path('../mncs-vm/target/release/mncs-vm').resolve(),out/'render.json')
+emitter=c11.C11Emitter(c11.decode_dag_ssa_module(json.loads((out/'render.json').read_bytes())))
+(out/'render.c').write_text(emitter.emit_embedded_entry(target,require_arena_free=True))
+# Import one local system font as a fixed 2-bit device atlas.
+from PIL import ImageFont
+import subprocess
+font=ImageFont.truetype(subprocess.check_output(['fc-match','-f','%{file}','monospace'],text=True),14)
+data=bytearray(3888)
+for code in range(32,128):
+    mask,(dx,dy)=font.getmask2(chr(code),mode='L')
+    for y in range(mask.size[1]):
+        for x in range(mask.size[0]):
+            if 0<=x+dx<9 and 0<=y+dy<18:
+                i=(code-32)*162+(y+dy)*9+x+dx
+                data[i//4]|=((mask[y*mask.size[0]+x]+42)//85)<<(2*(i%4))
+(out/'atlas').write_bytes(data)
+PY
+  cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$scratch" devices/pixels.c -lm -o "$scratch/pixels"
+  mv "$scratch"/{render.json,atlas,pixels} "$out/"
+fi
+if [[ ${1:-all} != --pixels ]]; then
+  vm=../mncs-vm/target/release
+  # Exact dependency artifacts from this release. rustc rejects incompatible metadata.
+  rustc --edition 2021 -C lto=thin -C opt-level=1 -L "dependency=$vm/deps" \
+    --extern "mncs_vm=$vm/libmncs_vm.rlib" \
+    --extern "serde_json=$vm/deps/libserde_json-608c6b7d91fe0d6b.rlib" \
+    --extern "libc=$vm/deps/liblibc-62c4cb10a247aa96.rlib" \
+    devices/terminal.rs -o "$scratch/terminal"
+  mv "$scratch/terminal" "$out/"
+fi

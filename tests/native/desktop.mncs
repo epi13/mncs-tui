@@ -3,6 +3,7 @@ module tests.desktop;
 use mncs.test.assertions;
 use mncs.test.suite;
 use tui.desktop_core as core;
+use tui.raster as raster;
 
 test nested_tabs_and_resize() -> (result:TestResult) {
     return from_assertion(equals_bool(true,core.scenario(),9101));
@@ -171,4 +172,19 @@ test occupied_jobs_and_focus() -> (result:TestResult) {
     let t:Session = core.transition(s,98,[0;8]);
     return from_assertion(equals_bool(true,!t.desk.bad && core.next_job(0,9)==3 &&
         core.next_job(3,9)==0 && core.next_job(2,0)==2 && core.next_job(0,16)==0,9125));
+}
+
+test raster_coverage_and_edges() -> (result:TestResult) {
+    let atlas:[byte;41] = [255;41];
+    let ink:u64 = raster.pixel(0,0,9,18,16777215,0,1,[33],atlas);
+    let edge:u64 = raster.pixel(9,0,9,18,16777215,7,1,[33],atlas);
+    let empty:u64 = raster.pixel(0,0,9,18,16777215,7,1,[65],[]);
+    return from_assertion(equals_bool(true,ink==16777215 && edge==0 && empty==7,9126));
+}
+
+test raster_grid_and_antialias() -> (result:TestResult) {
+    let row:[byte;129] = [33;129];
+    let atlas:[byte;41] = [85;41];
+    let sample:u64 = raster.pixel(9,24,128,48,16777215,0,0,row,atlas);
+    return from_assertion(equals_bool(true,sample==5592405 && raster.blend(255,0,170)==170,9127));
 }

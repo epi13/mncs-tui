@@ -2,7 +2,9 @@
 # Build an offline application tree. Only the target VM and OS tools are external.
 set -euo pipefail
 umask 077
-[[ $# == 1 ]] || { echo 'usage: mncs-desktop-pack NEW_DIRECTORY' >&2; exit 2; }
+devices=0
+if [[ ${1:-} == --with-devices ]]; then devices=1; shift; fi
+[[ $# == 1 ]] || { echo 'usage: mncs-desktop-pack [--with-devices] NEW_DIRECTORY' >&2; exit 2; }
 out=$(realpath -m -- "$1")
 mkdir -- "$out"
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -17,5 +19,12 @@ cp docs/desktop.md "$root/README.md"
 for src in compositions/*.mncs; do
   "$vm" compile "$src" --output "$root/artifacts/$(basename "$src" .mncs).vm" >/dev/null
 done
+files=()
+if ((devices)); then
+  mkdir -p "$root/target/devices"
+  cp target/devices/{pixels,atlas,terminal} "$root/target/devices/"
+  cp "$(command -v "$vm")" "$root/target/devices/mncs-vm"
+  files=(target/devices/{pixels,atlas,terminal,mncs-vm})
+fi
 cd "$root"
-sha256sum bin/* .mncs/project.json README.md artifacts/* >SHA256SUMS
+sha256sum bin/* .mncs/project.json README.md artifacts/* "${files[@]}" >SHA256SUMS
