@@ -50,3 +50,12 @@ if bin/mncs-desktop --temporary --app-bind=test --app-records=a --app-fs=a=data 
 printf bq | bin/mncs-desktop --temporary --json --app-bind=mncs.tui.launcher --app-records=extra |
   jq -es 'last | .application.status=="idle" and .authority==null and (.notice|contains("unavailable"))' >/dev/null
 echo 'PASS path, duplicate capability and undeclared grant refusal'
+if bin/mncs-desktop --rights-tty=5 --tty-fd=6 --temporary; then exit 1; fi
+# A real PTY must not be switched to raw mode when authority is absent.
+# shellcheck disable=SC2016
+"${mux[@]}" new-session -d -s denied 'exec 5<>/dev/tty; stty -g <&5 >"$CHECK_DIR/initial"; if env -u MNCS_RELATIONS_CONFIG timeout 25 bin/mncs-desktop --temporary --rights-tty=5 </dev/null >/dev/null 2>"$CHECK_DIR/denied"; then exit 1; else echo "$?" >"$CHECK_DIR/refusal"; fi; stty -g <&5 >"$CHECK_DIR/restored"; sleep 2'
+for _ in {1..260}; do [[ ! -s $tmp/restored ]] || break; sleep .1; done
+cmp "$tmp/initial" "$tmp/restored"
+test "$(<"$tmp/refusal")" != 124
+grep -q 'Error:' "$tmp/denied"
+echo 'PASS managed TTY refusal and unchanged termios'

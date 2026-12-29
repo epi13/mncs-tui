@@ -33,7 +33,8 @@ for code in range(32,128):
 (out/'atlas').write_bytes(data)
 PY
   cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$scratch" devices/pixels.c -lm -o "$scratch/pixels"
-  mv "$scratch"/{render.json,atlas,pixels} "$out/"
+  cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$scratch" devices/screen.c -lm -l:libSDL2-2.0.so.0 -o "$scratch/screen"
+  mv "$scratch"/{render.c,render.json,atlas,pixels,screen} "$out/"
 fi
 if [[ ${1:-all} != --pixels ]]; then
   vm=../mncs-vm/target/release

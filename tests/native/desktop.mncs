@@ -188,3 +188,10 @@ test raster_grid_and_antialias() -> (result:TestResult) {
     let sample:u64 = raster.pixel(9,24,128,48,16777215,0,0,row,atlas);
     return from_assertion(equals_bool(true,sample==5592405 && raster.blend(255,0,170)==170,9127));
 }
+
+test signed_tty_scope() -> (result:TestResult) {
+    return from_assertion(equals_bool(true,core.terminal_effect(5,5,1,true)==5 &&
+        core.terminal_effect(5,5,4,true)==5 && core.terminal_effect(5,3,1,true)==0 &&
+        core.terminal_effect(5,5,1,false)==0 && core.terminal_effect(5,5,5,true)==0 &&
+        core.terminal_effect(7,7,2,true)==0,9199));
+}

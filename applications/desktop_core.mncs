@@ -276,6 +276,13 @@ fn terminal_descriptor(fd:u64, duplex:bool) -> (result:u64) {
 
 // A control owns both its visual geometry and its input binding.
 // The host paints these rectangles in logical pixels and routes hits by key.
+// A delegated handle never conveys authority to a different descriptor.
+// An external provider supplies the signed decision in managed sessions.
+fn terminal_effect(bound:u64, requested:u64, operation:u64, allowed:bool) -> (result:u64) {
+    if !allowed || requested != bound || operation < 1 || operation > 4 { return 0; }
+    return terminal_descriptor(requested,true);
+}
+
 record Control { x:u64, y:u64, width:u64, height:u64, key:u64, active:bool }
 fn control(column:u64, row:u64, key:u64, active:bool) -> (result:Control) {
     return Control { x:16+column*126,y:14+row*42,width:118,height:34,key:key,active:active };

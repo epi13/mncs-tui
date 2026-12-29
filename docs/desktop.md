@@ -251,8 +251,8 @@ The VM selects a delegated terminal slot (3 through 6) after the provider
 checks TTY identity and duplex access. Slots 7 through 9 are private.
 In --vm-tty the linked VM process reads and writes the selected handle,
 queries dimensions, and restores the TTY. In --tty-fd the Bash adapter
-transfers bytes. Both use the admitted packet decoder and terminal controls. The graphical client uses Tk 8.6 on a display
-with X support. Its canvas receives VM control rectangles, highlight
+transfers bytes. Both use the admitted packet decoder and terminal controls. The graphical client uses SDL2 on a display
+with a supported video driver. Its canvas receives VM control rectangles, highlight
 state and bindings plus clipped text. Click Development, Apply and Inspect.
 Right-click for the contextual menu, scroll with the wheel or use the same
 keys as the terminal. The two clients restore the same committed state.
@@ -408,8 +408,8 @@ For graphics the Gen-10 compiler emits and admits the raster kernel.
 The existing C11 backend lowers it to an arena-free native entry.
 The device build imports a local monospace font with fontconfig and
 Pillow. MNCS maps coordinates to cells, clips samples and blends RGB
-from 2-bit coverage. The device adapter allocates and transports the PPM
-frame. Tk displays the finished bitmap and forwards input. The renderer
+from 2-bit coverage. The SDL2 adapter writes samples directly into the RGB
+surface. Only --tk-graphics uses Tk. The renderer
 accepts up to 4096 by 2160 pixels, 32 regions, 128 columns and 32 rows
 per text region. Non-ASCII glyphs in this atlas render as question marks.
 The portable text path retains Unicode handling.
@@ -474,3 +474,56 @@ In an isolated checkout the real Service planner produced 52 steps with
 SHA-256 `40f6aa56e462d184e3de57701ddaf9a136bf3c82e9d25b60f20da25aa182b523`,
 identical to a separately executed reference. Test-only signed Environment
 evidence allowed execution and a revoked generation denied relaunch.
+
+## Managed descriptor execution
+
+Use a trusted checkout, executable search path and Environment installation.
+The operator supplies an absolute MNCS_RELATIONS_CONFIG with independently
+provisioned peer-quorum evidence, MNCS_DESKTOP_CONSUMER, MNCS_DESKTOP_SESSION
+and MNCS_TERMINAL_CLAIM covering applications/desktop_core.mncs. Run
+
+    bin/mncs-desktop --rights-tty=5 5<>/dev/tty </dev/null >/dev/null
+
+A managed launch requires a fresh signed execute decision for the desktop
+source in the active checkout. This entry requires the checkout, even when
+the portable package has a previously admitted artifact. The linked device
+checks the subject, resource, revision, snapshot and wall-clock freshness.
+Renewal pins the resource and revision. A denial ends the session and restores
+terminal settings. The polling interval is 350 ms when idle. Decisions are
+cached for at most five seconds and never beyond the 30-second observation
+limit. The underlying provider can take up to 15 seconds to respond.
+The boot-relative provider needs clock labels from Environment before use.
+
+With MNCS_RELATIONS_CONFIG set, --vm-tty also requires the managed path.
+Without it, --vm-tty is a local, explicitly delegated device. The native VM
+checks the handle and operation family at attachment. The provider signs
+desktop execution for the checkout scope. It does not sign an OS descriptor
+number or each read and write. Use a trusted launcher and codecs. The
+transport is not a sandbox for untrusted host code. The VM process closes
+its device on exec and the parent drops its copy after starting the pipeline.
+Restoration runs even on denial. No private signer material belongs in
+desktop state or in an application package.
+
+## Native window and ARM64
+
+Build with SDL2 development headers and the SDL2 runtime (including Fedora
+sdl2-compat). Use CPATH for a separately staged include directory. The
+Gen-10 raster entry writes directly to the window surface through the
+device binding. The transport uses Bash and jq to frame VM regions and
+route input. The SDL adapter supports keyboard, pointer, wheel, expose,
+resize and close. Run tests/desktop-screen.sh after building to replay
+pointer events through software surfaces without a display.
+
+The ARM64 archive includes the musl VM, jq, graphical device and atlas.
+Run ./start --graphics in the extracted mncs-pi directory on a Debian
+ARM64 system with SDL2. Use ./start for the portable terminal. Alpine
+needs a musl build of the SDL device and SDL2 in the image. Its VM and
+terminal library must share a compatible target and release ABI for
+the linked Rust device. The ARM64 archive has no linked Rust terminal.
+
+On a Pi Zero 2 W the software display replay used four pointer events
+and close under a 128 MiB per-process address limit. Five frames took
+28.045 seconds including startup. Fedora and Pi surfaces were identical
+outside the clock digits. The uninstrumented ARM64 window process reached
+9728 KiB RSS on the dummy video driver. This measures only that process.
+Physical monitor output and production signing need separate evidence.

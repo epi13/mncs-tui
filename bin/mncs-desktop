@@ -59,6 +59,7 @@ graphics=0
 unset MNCS_TK_VECTOR
 tty_fd=''
 direct=0
+rights=0
 application=launcher
 binding='' app_output='' app_timeout=120
 cap_names=() app_grants=()
@@ -71,8 +72,9 @@ tools=0
 save=1
 for opt in "$@"; do
   case $opt in
-    --vm-tty=[3-6]) direct=1; tty_fd=${opt#*=} ;;
-    --tty-fd=[3-6]) tty_fd=${opt#*=} ;;
+    --rights-tty=[3-6]) [[ -z $tty_fd ]] || exit 2; direct=1; rights=1; tty_fd=${opt#*=} ;;
+    --vm-tty=[3-6]) [[ -z $tty_fd ]] || exit 2; direct=1; tty_fd=${opt#*=} ;;
+    --tty-fd=[3-6]) [[ -z $tty_fd ]] || exit 2; tty_fd=${opt#*=} ;;
     --canvas) canvas=1 ;;
     --graphics) graphics=1 ;;
     --tk-graphics) graphics=1; export MNCS_TK_VECTOR=1 ;;
@@ -107,7 +109,7 @@ for opt in "$@"; do
     --pointer) pointer=1 ;;
     --temporary) save=0 ;;
     --help) echo 'Application bindings require --app-bind=IDENTITY. Repeat --app-arg=TEXT, --app-input=FILE, --app-records=CAP, --app-read=CAP=FILE or --app-fs=CAP=DIR. Set --app-timeout=SECONDS up to 300. Inspect --app-output=NAME.json with e.'
-      echo 'mncs-desktop [--graphics | --tk-graphics | --tty-fd=3..6 | --vm-tty=3..6] [--application=NAME] [--catalog] [--contracts=A,B,C,D] [--start=NAME|--attach=NAME|--capture=NAME] [--tools] [--json] [--pointer] [--temporary | --observe]  m menu, q quit'; exit ;;
+      echo 'mncs-desktop [--graphics | --tk-graphics | --tty-fd=3..6 | --vm-tty=3..6 | --rights-tty=3..6] [--application=NAME] [--catalog] [--contracts=A,B,C,D] [--start=NAME|--attach=NAME|--capture=NAME] [--tools] [--json] [--pointer] [--temporary | --observe]  m menu, q quit'; exit ;;
     *) echo "unknown option: $opt" >&2; exit 2 ;;
   esac
   if [[ $opt != --graphics && $opt != --tk-graphics ]]; then view_args+=("$opt"); fi
@@ -129,11 +131,21 @@ if ((direct)); then
 fi
 if ((graphics)); then
   [[ -z $mode ]] && (( !json && !canvas )) || exit 2
-  if [[ -z ${MNCS_TK_VECTOR:-} && ( ! -x target/devices/pixels || ! -f target/devices/atlas ) ]]; then
+  if [[ -n ${MNCS_TK_VECTOR:-} ]]; then exec wish8.6 bin/desktop-canvas.tcl "${view_args[@]}"; fi
+  if [[ ! -x target/devices/screen || ! -f target/devices/atlas ]]; then
     echo 'Build native pixels with bin/mncs-build-devices --pixels, or select --tk-graphics explicitly' >&2
     exit 2
   fi
-  exec wish8.6 bin/desktop-canvas.tcl "${view_args[@]}"
+  coproc WINDOW { exec bin/desktop-display; }
+  display_pid=$WINDOW_PID
+  exec 7<&"${WINDOW[0]}" 8>&"${WINDOW[1]}"
+  rc=0
+  bin/mncs-desktop --canvas "${view_args[@]}" <&7 >&8 || rc=$?
+  exec 7<&- 8>&-
+  # Close the original pipe as well so a failed canvas cannot strand the display.
+  if [[ -v WINDOW[1] ]]; then fd=${WINDOW[1]}; exec {fd}>&-; fi
+  wait "$display_pid" || rc=1
+  exit "$rc"
 fi
 if ((canvas)); then [[ ! -t 0 && -z $mode ]] && (( !json )) || exit 2; fi
 if ((json)) && [[ -t 0 ]]; then echo "Supply keys on stdin for --json" >&2; exit 2; fi
@@ -215,9 +227,9 @@ coproc ENGINE {
         ($p[2]|num),([($p[3]|tonumber)-2,1]|max|num)])
     else fromjson end' |
   { printf '%s\n' "$BASHPID" >"$work/vm.pid"; if ((direct)); then
-      exec target/devices/terminal "$core" "$tty_fd" "$pointer"
+      exec target/devices/terminal "$core" "$tty_fd" "$pointer" "$rights"
     else exec "$vm" serve --artifact "$core"; fi; } |
-    jq --unbuffered -rc --argjson json "$json" '
+    { jq --unbuffered -rc --argjson json "$json" '
     def decode:
       if .record then .record.fields|map({key:.[0],value:(.[1]|decode)})|from_entries
       elif .sequence then .sequence.values|map(decode)
@@ -238,17 +250,25 @@ coproc ENGINE {
        .visible.active.split,.visible.active.spaces,.can_shell,.can_fabric,.can_observe,.can_add,.can_cycle,(.group.ids|join(","))]|@tsv),(if $json==1 then tojson else "" end)] | join("\u001e")
       else . end
     else . end'
+    # Signal EOF while the upstream request codec still owns its pipe.
+    printf '%s\n' 'engine-stopped'
+    }
 }
 pid=$ENGINE_PID
+rpc_timeout=10
+if ((direct)); then
+  exec {tty_fd}>&-
+  rpc_timeout=21
+fi
 exec 7<&"${ENGINE[0]}" 8>&"${ENGINE[1]}"
 writer=${ENGINE[1]}
 exec {writer}>&-
-IFS= read -r -t 10 ready <&7
+IFS= read -r -t "$rpc_timeout" ready <&7
 vm_pid=$(<"$work/vm.pid")
 jq -e --slurpfile build "$work/build" '.artifact_id==$build[0].artifact_id and .schema_version=="mncs.vm.session/1"' <<<"$ready" >/dev/null
 rpc() {
   printf '%s\n' "$1" >&8
-  IFS= read -r -t 10 reply <&7
+  IFS= read -r -t "$rpc_timeout" reply <&7
 }
 rpc '{"schema_version":"mncs.vm.session/1","id":"init","request":{"schema_version":"0.1","target":{"module":"tui.desktop_core","function":"initial"},"arguments":[],"step_budget":100000}}'
 initial=$(jq -ce '.result.execution.returned[0] // error("initial admission failed")' <<<"$reply")

@@ -20,7 +20,95 @@ extern "C" fn stop(_: i32) {
     STOP.store(true, Ordering::Relaxed);
 }
 
+// Provider decisions are obtained directly, never decoded from client packets.
+struct Lease {
+    managed: bool,
+    deadline: std::time::Instant,
+    checkout: Option<(Value, Value)>,
+}
+impl Lease {
+    fn check(&mut self) -> Result<()> {
+        use std::{
+            env,
+            process::{Command, Stdio},
+            time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+        };
+        if !self.managed || Instant::now() < self.deadline {
+            return Ok(());
+        }
+        let session = env::var("MNCS_DESKTOP_SESSION")?;
+        let actor = env::var("MNCS_DESKTOP_CONSUMER")?;
+        let claim = env::var("MNCS_TERMINAL_CLAIM")?;
+        let config = env::var("MNCS_RELATIONS_CONFIG")?;
+        if !session.starts_with("ses_")
+            || actor.is_empty()
+            || claim.is_empty()
+            || !std::path::Path::new(&config).is_absolute()
+        {
+            return Err("missing terminal authority".into());
+        }
+        let policy: Value = serde_json::from_reader(File::open(config)?)?;
+        if policy.get("basis").is_some_and(|v| v != "peer-quorum") {
+            return Err("unsupported terminal clock".into());
+        }
+        let target = std::fs::canonicalize("applications/desktop_core.mncs")?;
+        let started = Instant::now();
+        let output = Command::new("timeout")
+            .args([
+                "-k",
+                "1",
+                "15",
+                "mncs-env",
+                "authority",
+                &session,
+                "--consumer",
+                &actor,
+                "--action",
+                "execute",
+                "--target",
+            ])
+            .arg(target)
+            .args(["--claim-id", &claim])
+            .stdin(Stdio::null())
+            .output()?;
+        if !output.status.success() {
+            return Err("terminal provider unavailable".into());
+        }
+        let doc: Value = serde_json::from_slice(&output.stdout)?;
+        let ev = &doc["evaluation"];
+        let r = &ev["relations"];
+        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+        let at = r["observed_at"]
+            .as_u64()
+            .ok_or("missing terminal observation")?;
+        if doc["context"]["subject"] != actor
+            || ev["verdict"] != "allow"
+            || r["outcome"] != "Proceed"
+            || r["unresolved"] != json!([])
+            || !r["resource"]
+                .as_str()
+                .unwrap_or("")
+                .starts_with("checkout:")
+            || ["revision", "snapshot"]
+                .iter()
+                .any(|k| r[*k].as_str().unwrap_or("").is_empty())
+            || at > now
+            || now - at >= 30
+            || started.elapsed() >= Duration::from_secs(15)
+        {
+            return Err("terminal authority denied".into());
+        }
+        let current = (r["resource"].clone(), r["revision"].clone());
+        if self.checkout.as_ref().is_some_and(|old| old != &current) {
+            return Err("terminal checkout changed".into());
+        }
+        self.checkout = Some(current);
+        self.deadline = Instant::now() + Duration::from_secs(5.min(30 - (now - at)));
+        Ok(())
+    }
+}
 struct Tty {
+    lease: Lease,
     file: File,
     saved: libc::termios,
     leave: Vec<u8>,
@@ -34,7 +122,8 @@ impl Drop for Tty {
     }
 }
 impl Tty {
-    fn extent(&self) -> Result<(u16, u16)> {
+    fn extent(&mut self) -> Result<(u16, u16)> {
+        self.lease.check()?;
         let mut size: libc::winsize = unsafe { std::mem::zeroed() };
         if unsafe { libc::ioctl(self.file.as_raw_fd(), libc::TIOCGWINSZ, &mut size) } < 0 {
             return Err(io::Error::last_os_error().into());
@@ -85,6 +174,7 @@ impl Tty {
                 break;
             }
             let mut b = [0u8];
+            self.lease.check()?;
             self.file.read_exact(&mut b)?;
             data.push(num(b[0] as u64));
             if (data.len() == 1 && b[0] != 27) || (data.len() >= 3 && (64..=126).contains(&b[0])) {
@@ -140,6 +230,17 @@ fn main() -> Result<()> {
     {
         return Err("expected duplex TTY".into());
     }
+    let managed =
+        args.next().as_deref() == Some("1") || std::env::var_os("MNCS_RELATIONS_CONFIG").is_some();
+    if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    let mut lease = Lease {
+        managed,
+        deadline: std::time::Instant::now(),
+        checkout: None,
+    };
+    lease.check()?;
     let a = admit_owned(std::fs::read(path)?)?;
     let mut s = Session::open(&a);
     let (r, v) = call(
@@ -150,11 +251,24 @@ fn main() -> Result<()> {
     if v[0]["integer"]["value"] != fd {
         return Err("unbound TTY".into());
     }
+    // Bind attach, extent, read and write to this Session and its sole TTY.
+    for op in 1..=4 {
+        let allowed = native(
+            &mut s,
+            "terminal_effect",
+            json!([num(fd as u64),num(fd as u64),num(op),{"boolean":{"value":true}}]),
+        )?;
+        if allowed["integer"]["value"] != fd {
+            return Err("terminal effect denied".into());
+        }
+    }
+    lease.check()?;
     let mut saved = unsafe { std::mem::zeroed() };
     if unsafe { libc::tcgetattr(fd, &mut saved) } != 0 {
         return Err(io::Error::last_os_error().into());
     }
     let mut tty = Tty {
+        lease,
         file: unsafe { File::from_raw_fd(fd) },
         saved,
         leave: control(&mut s, 3, pointer)?,
@@ -171,6 +285,7 @@ fn main() -> Result<()> {
             return Err(io::Error::last_os_error().into());
         }
     }
+    tty.lease.check()?;
     tty.file.write_all(&control(&mut s, 1, pointer)?)?;
     let clear = control(&mut s, 2, pointer)?;
     let mut extent = tty.extent()?;
@@ -214,11 +329,13 @@ fn main() -> Result<()> {
                 }
                 text.push(ch);
             }
+            tty.lease.check()?;
             if msg["id"] == "paint" {
                 tty.file.write_all(&clear)?
             } else {
                 tty.file.write_all(b"\r\n")?
             }
+            tty.lease.check()?;
             tty.file.write_all(text.as_bytes())?;
         }
         record["arguments"] = Value::Null;

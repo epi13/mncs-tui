@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Transport the VM scene to the native window and return one input per frame.
+set -euo pipefail
+coproc DISPLAY_IO { exec target/devices/screen target/devices/atlas; }
+pid=$DISPLAY_IO_PID
+exec 7<&"${DISPLAY_IO[0]}" 8>&"${DISPLAY_IO[1]}"
+writer=${DISPLAY_IO[1]}
+exec {writer}>&-
+trap 'exec 8>&-; kill "$pid" 2>/dev/null || :; wait "$pid" 2>/dev/null || :' EXIT
+while IFS= read -r line; do
+  jq -Rjr '
+    def rows: split(",")|map(split("/")|map(tonumber? // .));
+    def grid: split("\n")[:32]|map(gsub("[^ -~]";"?") + (" "*128)|.[:128])|join("");
+    def packet($rect;$text): (($rect+[$text|length])|join(" "))+"\n"+$text;
+    split("\t") as $f |
+    ($f[1]|@base64d|split("\n")) as $lines |
+    ["",$lines[0],($lines[1:]|join("\n")),($f[4]|@base64d),
+      (($f[2]|@base64d)+"    Right-click for menu    q to exit")] as $slots |
+    ($f[3]|rows) as $layers | ($f[0]|rows) as $buttons |
+    {"49":"Minimal","50":"Development","51":"Operations","52":"Compact","97":"Apply",
+      "99":"Cancel","119":"Workspace","116":"Next tab","103":"Group","109":"Menu",
+      "105":"Inspect","117":"Undo"} as $labels |
+    (($layers[0][3:5]+[($layers|length)+($buttons|length)])|join(" "))+"\n",
+    ($layers[] | packet(.[1:7]+[0]; $slots[.[0]]|grid)),
+    ($buttons[] | packet(.[:4]+[16054524,(if .[5]=="true" then 1207400 else 2372935 end),.[4]];
+      $labels[.[4]|tostring] // error("unknown control")))' <<<"$line" >&8
+  IFS= read -r key <&7
+  if [[ $key == @* ]]; then printf '%s\n' "$key"; else printf %s "$key"; fi
+  if [[ $key == q ]]; then break; fi
+done

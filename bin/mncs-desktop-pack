@@ -11,7 +11,7 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 vm=${MNCS_VM:-../mncs-vm/target/release/mncs-vm}
 root=$out/mncs-tui
 mkdir -p "$root"/{bin,.mncs,artifacts}
-cp bin/{mncs-desktop,desktop-canvas.tcl} "$root/bin/"
+cp bin/{mncs-desktop,desktop-canvas.tcl,desktop-display} "$root/bin/"
 jq '{repository,contracts:{provides:[.contracts.provides[]|{contract}]}}' .mncs/project.json >"$root/.mncs/project.json"
 cp docs/desktop.md "$root/README.md"
 "$vm" compile applications/desktop_core.mncs --output "$root/artifacts/core.vm" |
@@ -22,9 +22,9 @@ done
 files=()
 if ((devices)); then
   mkdir -p "$root/target/devices"
-  cp target/devices/{pixels,atlas,terminal} "$root/target/devices/"
+  cp target/devices/{pixels,atlas,screen,terminal} "$root/target/devices/"
   cp "$(command -v "$vm")" "$root/target/devices/mncs-vm"
-  files=(target/devices/{pixels,atlas,terminal,mncs-vm})
+  files=(target/devices/{pixels,atlas,screen,terminal,mncs-vm})
 fi
 cd "$root"
 sha256sum bin/* .mncs/project.json README.md artifacts/* "${files[@]}" >SHA256SUMS
