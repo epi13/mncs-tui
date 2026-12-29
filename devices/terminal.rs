@@ -77,7 +77,8 @@ impl Lease {
         let doc: Value = serde_json::from_slice(&output.stdout)?;
         let ev = &doc["evaluation"];
         let r = &ev["relations"];
-        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+        let sampled = Instant::now();
+        let now = SystemTime::now().duration_since(UNIX_EPOCH)?;
         let at = r["observed_at"]
             .as_u64()
             .ok_or("missing terminal observation")?;
@@ -92,8 +93,8 @@ impl Lease {
             || ["revision", "snapshot"]
                 .iter()
                 .any(|k| r[*k].as_str().unwrap_or("").is_empty())
-            || at > now
-            || now - at >= 30
+            || at > now.as_secs()
+            || now.as_secs() - at >= 30
             || started.elapsed() >= Duration::from_secs(15)
         {
             return Err("terminal authority denied".into());
@@ -103,7 +104,11 @@ impl Lease {
             return Err("terminal checkout changed".into());
         }
         self.checkout = Some(current);
-        self.deadline = Instant::now() + Duration::from_secs(5.min(30 - (now - at)));
+        let remaining = Duration::from_secs(at + 30) - now;
+        self.deadline = sampled + remaining.min(Duration::from_secs(5));
+        if Instant::now() >= self.deadline {
+            return Err("expired terminal authority".into());
+        }
         Ok(())
     }
 }
