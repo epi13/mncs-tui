@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
-# Linux transport for mncs.vm.session/1. Only the VM decides transitions.
+# Linux transport for the native desktop session.
 set -euo pipefail
 umask 077
 cd "$(dirname "$(readlink -f "$0")")/.."
-vm=${MNCS_VM:-../mncs-vm/target/release/mncs-vm}
 packed=0
 if [[ -d artifacts && ! -f applications/desktop_core.mncs ]]; then
   sha256sum -c --status SHA256SUMS || { echo 'Damaged desktop package' >&2; exit 1; }
   packed=1
-  vm=${MNCS_VM:-mncs-vm}
-  if [[ -x target/devices/mncs-vm ]]; then vm=${MNCS_VM:-$PWD/target/devices/mncs-vm}; fi
 fi
 store=${XDG_STATE_HOME:-$HOME/.local/state}/mncs-tui
 mkdir -p "$store"
@@ -196,13 +193,14 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-core=$work/core.vm
-if ((packed)); then
-  core=artifacts/core.vm
-  cp artifacts/build.json "$work/build"
-else
-  "$vm" compile applications/desktop_core.mncs --output "$core" >"$work/build"
+engine=target/devices/terminal
+[[ -x $engine ]] || { echo 'Build the native session with bin/mncs-build-devices --terminal' >&2; exit 2; }
+identity=$("$engine" --identity)
+if (( !packed )); then
+  digest=$(sha256sum applications/desktop_core.mncs)
+  [[ $identity == "sha256:${digest%% *}" ]] || { echo 'Rebuild the modified desktop core' >&2; exit 2; }
 fi
+jq -cn --arg id "$identity" '{artifact_id:$id}' >"$work/build"
 # Consume the verbose execution receipt before Bash's byte-at-a-time
 # pipe reader. Preserve the artifact identity and typed application result.
 coproc ENGINE {
@@ -227,8 +225,8 @@ coproc ENGINE {
         ($p[2]|num),([($p[3]|tonumber)-2,1]|max|num)])
     else fromjson end' |
   { printf '%s\n' "$BASHPID" >"$work/vm.pid"; if ((direct)); then
-      exec target/devices/terminal "$core" "$tty_fd" "$pointer" "$rights"
-    else exec "$vm" serve --artifact "$core"; fi; } |
+      exec target/devices/terminal --tty "$tty_fd" "$pointer" "$rights"
+    else exec "$engine" --serve; fi; } |
     { jq --unbuffered -rc --argjson json "$json" '
     def decode:
       if .record then .record.fields|map({key:.[0],value:(.[1]|decode)})|from_entries
@@ -425,14 +423,19 @@ frame() {
   read -r profile space doc owner count selected shellrows diagnostic monitor lower menu inspect pending bad action verify open recovered clock activity width body offset grouping split spaces can_shell can_fabric can_observe can_add can_cycle group <<<"$projection"
 }
 load_composition() {
-  local words request proposed mode=--compile
-  if [[ $composition == *.vm ]]; then mode=--artifact; fi
+  local words request proposed profile dir
   [[ -f $composition && ! -L $composition && $(stat -c %s "$composition") -le 65536 ]] || return 1
-  words=$(timeout -k 1 5 "$vm" run "$mode" "$composition" --callable desktop.preference::compose 2>"$work/config-error" |
-    jq -ce 'select(.outcome.kind=="completed" and .record.admitted_capabilities==[]) |
-      .record.returned[0].Sequence.elements |
-      select(length==7 and all(.[];.Integer.bits==64 and .Integer.signed==false and .Integer.value>=0 and .Integer.value<=1000)) |
-      map({integer:{type:{bits:64,signed:false},value:.Integer.value}})') || return 1
+  if [[ $composition == *.profile ]]; then
+    profile=$(<"$composition")
+  elif [[ $composition == *.mncs && -f devices/compile.py ]]; then
+    dir=$(mktemp -d "$work/preference.XXXXXXXX") || return 1
+    profile=$(PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../mncs-compiler/tools timeout -k 1 12 python3 devices/compile.py "$dir" "$composition" 2>"$work/config-error") || return 1
+  else
+    return 1
+  fi
+  words=$(jq -ces 'select(length==1)|.[0]|select(type=="array" and length==7 and
+    all(.[];type=="number" and floor==. and .>=0 and .<=1000)) |
+    map({integer:{type:{bits:64,signed:false},value:.}})' <<<"$profile") || return 1
   request=$(jq -cn --argjson s "$state" --argjson values "$words" '
     {schema_version:"mncs.vm.session/1",id:"proposal",request:{schema_version:"0.1",
      target:{module:"tui.desktop_core",function:"propose"},step_budget:100000,

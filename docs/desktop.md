@@ -1,10 +1,32 @@
 # Resident desktop
 
-From the mncs-tui checkout run `bin/mncs-desktop`. The default Linux
-transport needs Bash 5, jq, flock, coreutils, git, awk, sed, procps and the
-release mncs-vm in the sibling checkout. Set MNCS_VM to select another
-compatible executable. Use a terminal with at least 32 columns for split
+Run `bin/mncs-build-devices` in the checkout, then `bin/mncs-desktop`.
+An extracted package is ready to run. Linux needs Bash 5, jq, flock,
+coreutils, git, awk, sed and procps. Use a terminal with at least 32 columns for split
 content. Standard input also accepts a sequence of keystrokes without a TTY.
+
+## Native execution
+
+The Gen-10 C11 backend compiles twelve desktop entries into one resident
+process. The linked descriptor policy comes from mncs-vm f707b08.
+Rust encodes typed requests and performs Linux I/O. The normal session
+and direct terminal share the same compiled functions. No interpreter
+or compatibility VM library is shipped. Earlier measurements below
+describe the builds identified in their respective sections.
+
+Build with the sibling compiler tools and VM release dependencies,
+a C compiler, Rust with cached libc 0.2.192 and serde_json 1.0.157, Python with Pillow, fontconfig and SDL2 headers.
+The compiler uses the VM verifier at build time. Evaluating a new
+MNCS preference also requires bubblewrap on the build host. The
+package carries seven values per profile and validates proposals in
+the native reducer. The source digest binds the desktop identity.
+It does not authenticate a binary. Reissue any managed grants through
+the operator for this identity. Never migrate an old signature.
+
+A provisioned, isolated Rights domain starts with no application grants.
+It requires an operator-maintained signed snapshot and fresh evidence.
+A missing or expired proof cannot authorize a managed terminal.
+The ordinary local session does not claim production authorization.
 
 ## First session
 
@@ -247,9 +269,9 @@ bin/mncs-desktop --tty-fd=5 5<>/dev/tty </dev/null >/dev/null
 bin/mncs-desktop --tools --application=launcher
 ```
 
-The VM selects a delegated terminal slot (3 through 6) after the provider
+The native policy checks a delegated terminal slot (3 through 6) after the provider
 checks TTY identity and duplex access. Slots 7 through 9 are private.
-In --vm-tty the linked VM process reads and writes the selected handle,
+In --vm-tty the native process reads and writes the selected handle,
 queries dimensions, and restores the TTY. In --tty-fd the Bash adapter
 transfers bytes. Both use the admitted packet decoder and terminal controls. The graphical client uses SDL2 on a display
 with a supported video driver. Its canvas receives VM control rectangles, highlight
@@ -326,16 +348,16 @@ no access to a normal checkout.
 Run `bin/mncs-desktop-pack /tmp/desktop-tree` with a new destination.
 This creates a source-free application tree with the admitted core,
 five compiled preference expressions, local registration, guide and
-device adapters. Supply the matching VM on PATH or via MNCS_VM. On a
+device adapters. On a
 Linux workstation with the dependencies listed above, use
 
 ```bash
 cd /tmp/desktop-tree/mncs-tui
-MNCS_DESKTOP_COMPOSITION="$PWD/artifacts/constrained.vm" bin/mncs-desktop
+MNCS_DESKTOP_COMPOSITION="$PWD/artifacts/constrained.profile" bin/mncs-desktop
 ```
 
 Press l then a. The same procedure accepts development, minimal, operations
-and corner artifacts. SHA256SUMS detects damaged files and the VM handshake
+and corner artifacts. SHA256SUMS detects damaged files and the startup handshake
 checks artifact identity. Use a trusted transfer channel. Checksums do not
 authenticate a publisher. The package starts without a source checkout,
 Environment, a model, network or compiler. The two local tabs are the
@@ -343,8 +365,7 @@ guide and the packaged contract. External repositories remain offline
 until present. Optional application execution still needs the registered
 application sources, Gen-10 runner and signed live authority.
 
-The supplied ARM64 Debian 12 archive also carries a private musl VM,
-Debian jq and its shared libraries. Extract it under a user-writable
+The supplied ARM64 Debian 12 archive also carries Debian jq and its shared libraries. Extract it under a user-writable
 directory and run `./start` inside the extracted folder. Use
 `PROFILE=development ./start` then l and a to change the preference.
 The state directory resides beside start. Use --temporary for an isolated
@@ -416,7 +437,7 @@ The portable text path retains Unicode handling.
 
 To package matching local binaries use
 `bin/mncs-desktop-pack --with-devices NEW_DIRECTORY`. This adds the
-release VM and built devices to the checksum list. Run bin/mncs-desktop
+compiled session and built devices to the checksum list. Run bin/mncs-desktop
 inside the packaged mncs-tui directory. The Linux binaries are specific
 to the build host architecture. The earlier ARM64 package retains its
 portable device interface.
@@ -523,13 +544,11 @@ route input. The SDL adapter supports keyboard, pointer, wheel, expose,
 resize and close. Run tests/desktop-screen.sh after building to replay
 pointer events through software surfaces without a display.
 
-The ARM64 archive includes the musl VM, jq, graphical device and atlas.
+The ARM64 archive includes the native session, jq, graphical device and atlas.
 Run ./start --graphics in the extracted mncs-pi directory on a Debian
 ARM64 system with SDL2. Use ./start for the portable terminal. Alpine
-needs a musl build of the SDL device and SDL2 in the image. Its VM and
-terminal library must share a compatible target and release ABI for
-the linked Rust device. The linked ARM64 archive
-now supplies that device. Use ./start --vm-tty=5 5<>/dev/tty with the
+needs a musl build of the SDL device and SDL2 in the image. Build the C11 session and Rust
+adapter against the same musl target. Use ./start --vm-tty=5 5<>/dev/tty with the
 portable input and output streams redirected to /dev/null.
 
 On a Pi Zero 2 W the software display replay used four pointer events
@@ -560,7 +579,7 @@ verified first head before provider.initialize is run once. Never initialize
 over an existing checkpoint or import qualification keys. No key material
 is bundled. An observed preflight still requires a new check at attach.
 
-## ARM64 linked device qualification
+## Historical ARM64 compatibility build
 
 The device build reads the canonical descriptor source from the adjacent
 VM Git object f707b0853752e66c3020973c591611eb79584f71. Gen-10 emits
@@ -578,8 +597,27 @@ process. The first frame appeared at 4.74 seconds. Resizing from 80 to
 68 columns, selecting Compact and quitting restored the original termios.
 This local delegation test did not provision a production signer on the Pi.
 
-Physical display qualification remains open. Automatic detection reported
+The initial display test failed. Automatic detection reported
 no EDID or modes. A temporary digital override produced an active TMDS
 encoder and an 800 by 600 XR24 scanout. The operator saw no picture.
 Automatic detection was restored. Do not count a framebuffer as proof
 of visible output.
+
+## Native Zero 2 W qualification
+
+After replacing the display connection, automatic HDMI detection returned
+a 256-byte EDID. The operator identified all four MNCS profile controls on
+the physical display. The subsequent native session ran on the same
+connector at 800 × 600, 60.32 Hz, XR24, with no forced mode. The SDL
+process peaked at 79,908 KiB RSS. This second run verified scanout and
+the native process tree. The visual confirmation was on the earlier build.
+
+Under a 128 MiB per-process address-space limit, the new ARM64 terminal
+used 19,072 KiB peak RSS at first observation. The first PTY frame took
+7.63 seconds during concurrent display testing. Descriptor 5 survived
+resize from 80 to 68 columns, Compact selection and clean restoration.
+The Debian ARM64 build uses glibc and requires SDL2 for graphics.
+The operator-approved trust domain has separate root-owned evidence
+and replica keys on one Pi. This provides no independent host redundancy.
+No live service consumes this domain. No application grant was issued.
+The positive signature and revocation tests used an isolated test provider.

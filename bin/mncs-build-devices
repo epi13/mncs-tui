@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Reuse authenticated local Gen-10 compiler and the installed VM release ABI.
+# Build native Gen-10 entries and Linux adapters.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 out=$PWD/target/devices
@@ -37,7 +37,6 @@ PY
   mv "$scratch"/{render.c,render.json,atlas,pixels,screen} "$out/"
 fi
 if [[ ${1:-all} != --pixels ]]; then
-  vm=../mncs-vm/target/release
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../mncs-compiler/tools python3 - "$scratch" <<'PY'
 import sys,json
 from pathlib import Path
@@ -51,12 +50,30 @@ gen9.build([('descriptor.mncs',source)],target,gen9.GEN10_SEED,Path('../mncs-vm/
 emitter=c11.C11Emitter(c11.decode_dag_ssa_module(json.loads((out/'descriptor.json').read_bytes())))
 (out/'descriptor.c').write_text(emitter.emit_embedded_entry(target,require_arena_free=True))
 PY
-  cc -std=c11 -O2 -I"$scratch" -c devices/gate.c -o "$scratch/gate.o"
-  # Exact dependency artifacts from this release. rustc rejects incompatible metadata.
-  rustc --edition 2021 -C lto=thin -C opt-level=1 -L "dependency=$vm/deps" \
-    --extern "mncs_vm=$vm/libmncs_vm.rlib" \
-    --extern "serde_json=$vm/deps/libserde_json-608c6b7d91fe0d6b.rlib" \
-    --extern "libc=$vm/deps/liblibc-62c4cb10a247aa96.rlib" \
-    -C "link-arg=$scratch/gate.o" devices/terminal.rs -o "$scratch/terminal"
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../mncs-compiler/tools python3 devices/compile.py "$scratch"
+  cp devices/{gate.c,driver.h} "$scratch/"
+  for entry in $(jq -r 'keys[]' "$scratch/schema.json") gate; do
+    cc -fPIC -std=c11 -O2 -c "$scratch/$entry.c" -o "$scratch/$entry.o"
+  done
+  ar rcs "$scratch/libdesktop.a" "$scratch"/*.o
+  digest=$(sha256sum applications/desktop_core.mncs)
+  export MNCS_DEVICE_OUT=$scratch MNCS_DEVICE_ID=sha256:${digest%% *}
+  cat >"$scratch/Cargo.toml" <<'TOML'
+[package]
+name = "mncs-terminal"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+libc = "=0.2.192"
+serde_json = "=1.0.157"
+[profile.release]
+strip = true
+TOML
+  mkdir "$scratch/src"
+  cp devices/native.rs "$scratch/src/"
+  cp devices/terminal.rs "$scratch/src/main.rs"
+  cargo rustc --offline --release --manifest-path "$scratch/Cargo.toml" \
+    --target-dir "$PWD/target" -- -L "$scratch" -l static=desktop
+  cp target/release/mncs-terminal "$scratch/terminal"
   mv "$scratch"/{terminal,descriptor.json} "$out/"
 fi

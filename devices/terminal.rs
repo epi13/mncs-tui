@@ -1,11 +1,4 @@
-// Linux binding for the installed VM library. No interpreter or desktop state.
-// The same admitted Session that evaluates the UI reads and writes the TTY.
-use mncs_vm::{
-    admit::admit_owned,
-    capability::CapabilityEnv,
-    session::{CallSpec, Session},
-    value::to_wire,
-};
+// Linux I/O adapter for the linked Gen-10 desktop.
 use serde_json::{json, Value};
 use std::{
     fs::File,
@@ -272,18 +265,8 @@ impl Tty {
 fn num(n: u64) -> Value {
     json!({"integer":{"type":{"bits":64,"signed":false},"value":n}})
 }
-fn call(s: &mut Session<'_>, req: Value) -> Result<(Value, Value)> {
-    let spec =
-        CallSpec::from_request(serde_json::from_value(req)?, None).map_err(io::Error::other)?;
-    let (_, r) = s.call(&CapabilityEnv::empty(), spec);
-    let values = r.returned.iter().map(to_wire).collect::<Vec<_>>();
-    let record = serde_json::to_value(r)?;
-    if record["outcome"]["kind"] != "completed" || values.len() != 1 {
-        return Err("VM request refused".into());
-    }
-    Ok((record, serde_json::to_value(values)?))
-}
-fn native(s: &mut Session<'_>, name: &str, args: Value) -> Result<Value> {
+include!("native.rs");
+fn native(s: &mut Session, name: &str, args: Value) -> Result<Value> {
     let (_, v) = call(
         s,
         json!({"schema_version":"0.1","target":{"module":"tui.desktop_core","function":name},
@@ -291,7 +274,7 @@ fn native(s: &mut Session<'_>, name: &str, args: Value) -> Result<Value> {
     )?;
     Ok(v[0].clone())
 }
-fn control(s: &mut Session<'_>, op: u64, pointer: bool) -> Result<Vec<u8>> {
+fn control(s: &mut Session, op: u64, pointer: bool) -> Result<Vec<u8>> {
     let v = native(
         s,
         "terminal_bytes",
@@ -306,7 +289,22 @@ fn control(s: &mut Session<'_>, op: u64, pointer: bool) -> Result<Vec<u8>> {
 }
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
-    let path = args.next().ok_or("artifact")?;
+    let mut s = Session::open()?;
+    match args.next().as_deref() {
+        Some("--identity") => {
+            println!("{}", ID);
+            return Ok(());
+        }
+        Some("--serve") => {
+            println!(
+                "{}",
+                json!({"schema_version":"mncs.vm.session/1","artifact_id":ID})
+            );
+            return serve(&mut s, None);
+        }
+        Some("--tty") => {}
+        _ => return Err("mode".into()),
+    }
     let fd: i32 = args.next().ok_or("descriptor")?.parse()?;
     let pointer = args.next().as_deref() == Some("1");
     if !(3..=6).contains(&fd)
@@ -320,8 +318,7 @@ fn main() -> Result<()> {
     if unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
         return Err(io::Error::last_os_error().into());
     }
-    let a = admit_owned(std::fs::read(path)?)?;
-    let mut s = Session::open(&a);
+
     let (r, v) = call(
         &mut s,
         json!({"schema_version":"0.1","target":{"module":"tui.desktop_core","function":"terminal_descriptor"},
@@ -366,11 +363,14 @@ fn main() -> Result<()> {
 
     tty.send(&control(&mut s, 1, pointer)?)?;
     let clear = control(&mut s, 2, pointer)?;
-    let mut extent = tty.extent()?;
+    let extent = tty.extent()?;
     println!(
         "{}",
         json!({"schema_version":"mncs.vm.session/1","artifact_id":r["artifact_id"],"rows":extent.0,"cols":extent.1})
     );
+    serve(&mut s, Some((tty, extent, clear)))
+}
+fn serve(s: &mut Session, mut device: Option<(Tty, (u16, u16), Vec<u8>)>) -> Result<()> {
     let mut input = io::stdin().lock();
     loop {
         let mut line = String::new();
@@ -382,17 +382,21 @@ fn main() -> Result<()> {
         }
         let msg: Value = serde_json::from_str(&line)?;
         if msg["id"] == "tty-read" {
-            let bytes = tty.packet(extent)?;
-            extent = tty.extent()?;
-            let key = native(&mut s, "key_event", json!([{"sequence":{"values":bytes}}]))?;
+            let (tty, extent, _) = device.as_mut().ok_or("no tty")?;
+            let bytes = tty.packet(*extent)?;
+            *extent = tty.extent()?;
+            let key = native(s, "key_event", json!([{"sequence":{"values":bytes}}]))?;
             println!(
                 "{}",
                 json!({"id":"tty-read","key":key["integer"]["value"],"rows":extent.0,"cols":extent.1})
             );
             continue;
         }
-        let (mut record, values) = call(&mut s, msg["request"].clone())?;
-        if msg["id"] == "paint" || msg["id"] == "footer" {
+        let (mut record, values) = call(s, msg["request"].clone())?;
+        if let (Some((tty, _, clear)), true) = (
+            device.as_mut(),
+            msg["id"] == "paint" || msg["id"] == "footer",
+        ) {
             if record["callable_name"] != "tui.desktop_core::paint" {
                 return Err("invalid paint binding".into());
             }
@@ -409,7 +413,7 @@ fn main() -> Result<()> {
             }
 
             if msg["id"] == "paint" {
-                tty.send(&clear)?
+                tty.send(clear)?
             } else {
                 tty.send(b"\r\n")?
             }

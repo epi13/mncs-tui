@@ -33,11 +33,11 @@ await_text 'mncs-ui'
 "${mux[@]}" send-keys -l q
 for _ in {1..100}; do [[ ! -s $tmp/after ]] || break; sleep .1; done
 cmp "$tmp/before" "$tmp/after"
-vm=$(grep -l 'execve(".*devices/terminal"' "$tmp"/io.*)
+vm=$(grep -l 'execve(".*devices/terminal".*--tty' "$tmp"/io.*)
 grep -q '^read(5, "2", 1)' "$vm"
 grep -q '^write(5, "MNCS' "$vm"
 grep -q '^ioctl(5, TIOCGWINSZ, .*ws_col=68' "$vm"
-echo 'PASS same-process VM read, write, resize, interaction and TTY restore'
+echo 'PASS same-process native read, write, resize, interaction and TTY restore'
 printf '40 24 1\n0 0 40 24 16777215 0 1 1\nA' | target/devices/pixels target/devices/atlas >"$tmp/test.ppm"
 [[ $(wc -c <"$tmp/test.ppm") == 2893 ]]
 [[ $(tail -c 2880 "$tmp/test.ppm"|tr -d '\000'|wc -c) -gt 0 ]]
@@ -62,7 +62,7 @@ echo 'PASS managed TTY refusal and unchanged termios'
 if env -u MNCS_DESKTOP_SESSION bin/mncs-terminal-request 5 >"$tmp/request"; then exit 1; fi
 jq -e '.status=="defer" and .grant.descriptor==5 and .grant.operations==["attach","extent","read","write"]' "$tmp/request" >/dev/null
 if bin/mncs-terminal-request 7; then exit 1; fi
-"${MNCS_VM:-../mncs-vm/target/release/mncs-vm}" compile applications/desktop_core.mncs --output "$tmp/core.vm" >"$tmp/core.json"
+target/devices/terminal --identity | jq -R '{artifact_id:.}' >"$tmp/core.json"
 for fd in 3 4 5 6; do
   jq -e --arg fd "$fd" --arg artifact "$(jq -r .artifact_id "$tmp/core.json")" '.descriptor==($fd|tonumber) and .schema=="mncs.terminal/1" and .artifact==$artifact' "devices/grants/tty$fd.json" >/dev/null
 done

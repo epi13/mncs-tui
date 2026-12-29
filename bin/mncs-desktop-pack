@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build an offline application tree. Only the target VM and OS tools are external.
+# Build an offline application tree. The compiled session is included.
 set -euo pipefail
 umask 077
 devices=0
@@ -8,23 +8,28 @@ if [[ ${1:-} == --with-devices ]]; then devices=1; shift; fi
 out=$(realpath -m -- "$1")
 mkdir -- "$out"
 cd "$(dirname "$(readlink -f "$0")")/.."
-vm=${MNCS_VM:-../mncs-vm/target/release/mncs-vm}
 root=$out/mncs-tui
 mkdir -p "$root"/{bin,.mncs,artifacts}
 cp bin/{mncs-desktop,desktop-canvas.tcl,desktop-display} "$root/bin/"
 jq '{repository,contracts:{provides:[.contracts.provides[]|{contract}]}}' .mncs/project.json >"$root/.mncs/project.json"
 cp docs/desktop.md "$root/README.md"
-"$vm" compile applications/desktop_core.mncs --output "$root/artifacts/core.vm" |
-  jq -e '{artifact_id: .artifact_id,bytes: .bytes}' >"$root/artifacts/build.json"
+mkdir -p "$root/target/devices"
+cp target/devices/terminal "$root/target/devices/"
+identity=$(target/devices/terminal --identity)
+digest=$(sha256sum applications/desktop_core.mncs)
+[[ $identity == "sha256:${digest%% *}" ]] || exit 1
+jq -cn --arg id "$identity" '{artifact_id:$id,backend:"gen10-c11"}' >"$root/artifacts/build.json"
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
 for src in compositions/*.mncs; do
-  "$vm" compile "$src" --output "$root/artifacts/$(basename "$src" .mncs).vm" >/dev/null
+  name=$(basename "$src" .mncs)
+  mkdir "$scratch/$name"
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../mncs-compiler/tools python3 devices/compile.py "$scratch/$name" "$src" >"$root/artifacts/$name.profile"
 done
-files=()
+files=(target/devices/terminal)
 if ((devices)); then
-  mkdir -p "$root/target/devices"
-  cp target/devices/{pixels,atlas,screen,terminal} "$root/target/devices/"
-  cp "$(command -v "$vm")" "$root/target/devices/mncs-vm"
-  files=(target/devices/{pixels,atlas,screen,terminal,mncs-vm})
+  cp target/devices/{pixels,atlas,screen} "$root/target/devices/"
+  files+=(target/devices/{pixels,atlas,screen})
 fi
 cd "$root"
 sha256sum bin/* .mncs/project.json README.md artifacts/* "${files[@]}" >SHA256SUMS

@@ -35,7 +35,7 @@ bin/mncs-desktop --start="$name" --contracts=terminal-ui,debugger,family-map,pub
 await_frame 'm menu'
 root=$("${server[@]}" display-message -p '#{pane_pid}')
 supervisor=$(pgrep -P "$root" -x bash | head -1)
-vm=$(pgrep -P "$supervisor" -x mncs-vm)
+vm=$(pgrep -P "$supervisor" -x terminal)
 "${server[@]}" send-keys -l '2awti'
 await_frame 'capability debugger'
 grep -Fq 'doc 203' "$temp/current"
@@ -50,7 +50,7 @@ wait_client ''
 wait_client 0
 "${client[@]}" send-keys -t actor w
 await_frame 'capability family-map'
-[[ $vm == "$(pgrep -P "$supervisor" -x mncs-vm)" ]]
+[[ $vm == "$(pgrep -P "$supervisor" -x terminal)" ]]
 "${client[@]}" send-keys -t actor www
 await_frame 'doc 203'
 "${server[@]}" send-keys q

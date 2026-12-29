@@ -67,10 +67,11 @@ echo "PASS missing signed authority"
 fixture=$tmp/family
 mkdir -p "$fixture/mncs-tui/bin" "$fixture/mncs-tui/applications" "$fixture/mncs-tui/.mncs" "$fixture/mncs-broken/.mncs"
 cp bin/mncs-desktop "$fixture/mncs-tui/bin/"
+mkdir -p "$fixture/mncs-tui/target/devices"
+cp target/devices/terminal "$fixture/mncs-tui/target/devices/"
 cp applications/desktop_core.mncs "$fixture/mncs-tui/applications/"
 cp .mncs/project.json "$fixture/mncs-tui/.mncs/"
 printf '{' >"$fixture/mncs-broken/.mncs/project.json"
-export MNCS_VM=${MNCS_VM:-$PWD/../mncs-vm/target/release/mncs-vm}
 desk=$fixture/mncs-tui/bin/mncs-desktop
 "$desk" --catalog >"$tmp/catalog"
 grep -Fxq $'mncs-tui\tterminal-ui' "$tmp/catalog"
