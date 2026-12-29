@@ -1,0 +1,1 @@
+{"name":"tui-desktop","working_checkout":"current","intent":{"goal":"Native composable terminal desktop and qualification","repositories":["mncs-tui"],"forbidden_actions":["delete"]},"workspace_scope":{"repositories":["mncs-tui"]},"verification":{"enabled":false},"actions":{"enabled":false},"diagnostics":{"enabled":false},"family":{"enabled":false}}

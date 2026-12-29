@@ -1,0 +1,78 @@
+mncs 0.19;
+module tui.desktop;
+use mncs.std.application.v1 as app;
+use mncs.std.byte_writer.v1 as w;
+
+use tui.desktop_core as core;
+
+// Snapshot slots are inert text. Never echo terminal control sequences.
+fn safe(out:ByteWriter, data:[byte;up_to 1024]) -> (result:ByteWriter) {
+    iterate i over data carrying buf:ByteWriter = out {
+        next buf = w.put(buf, select(data[i] >= 32 && data[i] <= 126,data[i],63 as byte));
+    }
+    return buf;
+}
+fn slot(out:ByteWriter, ctx:ApplicationContext, index:u64) -> (result:ByteWriter) {
+    if index >= ctx.argv_count { return w.append(out,[111,102,102,108,105,110,101]); }
+    let data:[byte;up_to 1024] = ctx.argv[index];
+    if data.len > 64 { return w.append(out,[91,111,118,101,114,115,105,122,101,93]); }
+    return safe(out,data);
+}
+fn status(out:ByteWriter, ctx:ApplicationContext, p:Profile) -> (result:ByteWriter) {
+    let clock:ByteWriter = slot(out,ctx,0);
+    if p.monitor { return slot(w.append(clock,[32,32,124,32,32]),ctx,1); }
+    return clock;
+}
+fn operations(out:ByteWriter, ctx:ApplicationContext, s:Desk) -> (result:ByteWriter) {
+    if s.active.id != 3 { return out; }
+    return slot(w.append(out,[10,65,99,116,105,118,105,116,121,32,32]),ctx,2);
+}
+fn body(out:ByteWriter, ctx:ApplicationContext, s:Desk, a:Plan) -> (result:ByteWriter) {
+    if a.documents == 0 { return out; }
+    let tabs:ByteWriter = w.put_u64(w.append(w.put_u64(w.append(out,[10,68,111,99,115,32,32]),a.selected+1),[47]),a.documents);
+    let doc:ByteWriter = slot(w.append(tabs,[32,32]),ctx,4+a.selected);
+    if a.terminal_rows == 0 { return doc; }
+    return slot(w.append(w.put_u64(w.append(doc,[10,83,104,101,108,108,32,47,32,114,111,119,115,32]),a.terminal_rows),[32,32]),ctx,2);
+}
+fn menu(out:ByteWriter, s:Desk, a:Plan, available:u64) -> (result:ByteWriter) {
+    if !s.menu { return out; }
+    let m:ByteWriter = w.append(out,[10,49,32,109,105,110,105,109,97,108,32,32,50,32,100,101,118,32,32,51,32,111,112,115,32,32,52,32,115,109,97,108,108,32,32,53,32,99,117,115,116,111,109,10,97,32,97,112,112,108,121,32,32,99,32,99,97,110,99,101,108,32,32,117,32,117,110,100,111,32,32,119,32,119,111,114,107,115,112,97,99,101]);
+    let options:ByteWriter = select(a.documents < available && a.documents < 8,w.append(m,[32,32,100,32,111,112,101,110]),m);
+    if a.documents == 0 { return options; }
+    return w.append(options,[32,32,116,32,110,101,120,116,32,32,120,32,99,108,111,115,101,32,108,97,115,116]);
+}
+fn inspect(out:ByteWriter, s:Desk) -> (result:ByteWriter) {
+    if !s.inspect { return out; }
+    return w.append(w.put_u64(w.append(out,[10,112,114,111,102,105,108,101,40,41,32,62,32,119,111,114,107,115,112,97,99,101,32,62,32,112,114,111,106,101,99,116,32,116,97,98,115,32,43,32,115,104,101,108,108,32,37,32]),s.active.split),[10,97,114,103,118,32,115,110,97,112,115,104,111,116,32,47,32,114,101,97,100,32,111,110,108,121,32,47,32,110,111,32,103,114,97,110,116,115,32,47,32,120,32,100,114,111,112,115,32,108,97,115,116,32,118,105,101,119,32,111,110,108,121]);
+}
+fn failure_present(ctx:ApplicationContext) -> (result:bool) {
+    if ctx.argv_count <= 3 { return false; }
+    return ctx.argv[3].len > 0;
+}
+fn screen_rows(ctx:ApplicationContext) -> (result:u64) {
+    if ctx.environment_count == 0 { return 20; }
+    let digits:[byte;up_to 1024] = ctx.environment[0].value;
+    if digits.len == 0 || digits.len > 3 { return 20; }
+    iterate i over digits carrying rows:u64 = 0 {
+        next rows = select(digits[i] >= 48 && digits[i] <= 57,rows*10 + (digits[i] as u64)%16,0);
+    }
+    return rows;
+}
+fn main(ctx:ApplicationContext) -> (result:ApplicationExit) {
+    let n:u64 = ctx.argv_count - select(ctx.argv_count > 4,4,ctx.argv_count);
+    let current:Desk = core.replay_with(ctx.stdin,select(n > 8,8,n));
+    let s:Desk = core.preview(current);
+    let failed:bool = failure_present(ctx);
+    let a:Plan = core.plan(s,screen_rows(ctx),select(n > 8,8,n),failed);
+    let h:ByteWriter = w.put_u64(w.append(w.put_u64(w.append(w.open(),[77,78,67,83,32,47,32]),s.active.id),[32,32,119,115,32]),s.space+1);
+    let top:ByteWriter = select(s.active.lower,h,status(w.append(h,[32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32]),ctx,s.active));
+    let b:ByteWriter = body(operations(top,ctx,s),ctx,s,a);
+    let diag:ByteWriter = select(a.diagnostic,slot(w.append(b,[10,70,97,105,108,117,114,101,32,32]),ctx,3),b);
+    let info:ByteWriter = inspect(menu(diag,s,a,n),s);
+    let foot:ByteWriter = select(s.active.lower,status(w.put(info,10),ctx,s.active),info);
+    let preview:ByteWriter = select(current.pending > 0,w.put_u64(w.append(foot,[10,80,114,101,118,105,101,119,32,47,32,112,114,111,102,105,108,101,32]),current.pending),foot);
+    let note:ByteWriter = select(s.bad,w.append(preview,[10,82,101,106,101,99,116,101,100,32,47,32,99,111,109,112,111,115,105,116,105,111,110,32,114,101,116,97,105,110,101,100]),preview);
+    let frame:ByteWriter = w.append(note,[10,91,109,93,32,109,101,110,117,32,32,91,105,93,32,105,110,115,112,101,99,116,10]);
+    if !frame.ok { return app.failure([70,114,97,109,101,32,101,120,99,101,101,100,115,32,99,97,112,97,99,105,116,121,10],2); }
+    return app.success(w.finish(frame));
+}

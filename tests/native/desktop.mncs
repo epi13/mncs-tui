@@ -1,0 +1,45 @@
+mncs 0.19;
+module tests.desktop;
+use mncs.test.assertions;
+use mncs.test.suite;
+use tui.desktop_core as core;
+
+test nested_tabs_and_resize() -> (result:TestResult) {
+    return from_assertion(equals_bool(true,core.scenario(),9101));
+}
+
+test preview_cancel_apply_undo() -> (result:TestResult) {
+    let s:Desk = core.replay_with([50,97,53],2);
+    let p:Desk = core.preview(s);
+    let c:Desk = core.route(s,99,2);
+    let u:Desk = core.route(p,117,2);
+    return from_assertion(equals_bool(true,p.active.lower && p.active.monitor && c.active.id == 2 && u.active.id == 2 && s.active.id == 2,9102));
+}
+
+test reject_and_recover() -> (result:TestResult) {
+    let s:Desk = core.apply_profile(core.start(),Profile { ..core.profile(3), spaces:0 });
+    let r:Desk = core.apply_profile(s,core.profile(4));
+    return from_assertion(equals_bool(true,s.bad && s.active.id == 1 && !r.bad && r.active.spaces == 1,9103));
+}
+
+test close_and_reconnect() -> (result:TestResult) {
+    let s:Desk = core.replay_with([100,100,116],2);
+    let a:Plan = core.plan(s,24,0,false);
+    let b:Plan = core.plan(s,24,2,false);
+    let c:Plan = core.plan(core.route(s,120,2),24,2,false);
+    return from_assertion(equals_bool(true,a.documents == 0 && b.selected == 0 && c.documents == 1 && c.terminal_rows == 7,9104));
+}
+
+test repeated_open_close() -> (result:TestResult) {
+    let ticks:[byte;256] = [0;256];
+    iterate i over ticks carrying s:Desk = core.start() {
+        next s = core.route(core.route(s,100,2),120,2);
+    }
+    return from_assertion(equals_bool(true,!s.bad && s.tabs[0] == 0 && s.focus[0] == 0,9105));
+}
+
+test last_preview_wins_and_capacity_is_bounded() -> (result:TestResult) {
+    let s:Desk = core.replay_with([51,52,97,119,100,100],1);
+    let p:Plan = core.plan(s,80,1,true);
+    return from_assertion(equals_bool(true,s.bad && s.space == 0 && p.compact && p.documents == 1 && p.terminal_rows == 0,9106));
+}

@@ -1,0 +1,70 @@
+mncs 0.19;
+module tui.desktop_core;
+
+
+
+// Layout preferences never carry grants or provider payloads.
+record Profile { id:u64, spaces:u64, lower:bool, monitor:bool, docs:bool, split:u64, failures:bool }
+fn profile(id:u64) -> (result:Profile) {
+    let base:Profile = Profile { id:id, spaces:4, lower:false, monitor:false, docs:false, split:30, failures:false };
+    if id == 2 { return Profile { ..base, docs:true, failures:true }; }
+    if id == 3 { return Profile { ..base, monitor:true, failures:true }; }
+    if id == 4 { return Profile { ..base, spaces:1, split:0 }; }
+    if id == 5 { return Profile { ..base, lower:true, monitor:true, failures:true }; }
+    return base;
+}
+record Desk { active:Profile, prior:Profile, pending:u64, space:u64, tabs:[u64;4], focus:[u64;4], menu:bool, inspect:bool, bad:bool }
+fn start() -> (result:Desk) {
+    return Desk { active:profile(1), prior:profile(1), pending:0, space:0, tabs:[9;4], focus:[0;4], menu:false, inspect:false, bad:false };
+}
+fn apply_profile(s:Desk, p:Profile) -> (result:Desk) {
+    if p.id < 1 || p.id > 5 || p.spaces < 1 || p.spaces > 4 || p.split > 90 {
+        return Desk { ..s, bad:true, pending:0 };
+    }
+    return Desk { ..s, active:p, prior:s.active, pending:0, space:s.space % p.spaces, bad:false };
+}
+fn route(s:Desk, k:byte, available:u64) -> (result:Desk) {
+    if k >= 49 && k <= 53 { return Desk { ..s, pending:(k as u64) - 48, bad:false }; }
+    if k == 97 && s.pending != 0 { return apply_profile(s, profile(s.pending)); }
+    if k == 117 { return apply_profile(s, s.prior); }
+    if k == 99 { return Desk { ..s, pending:0, bad:false }; }
+    if k == 119 { return Desk { ..s, space:(s.space + 1) % s.active.spaces }; }
+    if k == 109 { return Desk { ..s, menu:!s.menu }; }
+    if k == 105 { return Desk { ..s, inspect:!s.inspect }; }
+    let raw:u64 = s.tabs[s.space];
+    let n:u64 = select(raw == 9,select(s.active.docs,available,0),raw);
+    if k == 100 && n < available && n < 8 {
+        return Desk { ..s, tabs:replace(s.tabs,s.space,n+1), focus:replace(s.focus,s.space,n) };
+    }
+    if k == 116 && n > 0 { return Desk { ..s, focus:replace(s.focus,s.space,(s.focus[s.space]+1)%n) }; }
+    if k == 120 && n > 0 { return Desk { ..s, tabs:replace(s.tabs,s.space,n-1), focus:replace(s.focus,s.space,0) }; }
+    return Desk { ..s, bad:true };
+}
+fn replay_with(keys:[byte;up_to 1024], available:u64) -> (result:Desk) {
+    iterate i over keys carrying state:Desk = start() {
+        next state = route(state,keys[i],available);
+    }
+    return state;
+}
+
+fn preview(s:Desk) -> (result:Desk) {
+    if s.pending == 0 { return s; }
+    return apply_profile(s,profile(s.pending));
+}
+record Plan { documents:u64, selected:u64, terminal_rows:u64, diagnostic:bool, resources:bool, compact:bool }
+fn plan(s:Desk, rows:u64, available:u64, failed:bool) -> (result:Plan) {
+    let p:Profile = s.active;
+    let count:u64 = select(s.tabs[s.space] == 9,select(p.docs,available,0),s.tabs[s.space]);
+    let n:u64 = select(count > available,available,count);
+    let small:bool = rows < 10 || p.id == 4;
+    let height:u64 = select(rows > 1000,1000,rows);
+    return Plan { documents:n, selected:select(s.focus[s.space] < n,s.focus[s.space],0),
+        terminal_rows:select(n > 0 && !small,height*p.split/100,0),
+        diagnostic:failed && p.failures, resources:p.monitor, compact:small };
+}
+fn scenario() -> (result:bool) {
+    let s:Desk = replay_with([50,97,116,116,119,120,119,119,119],2);
+    let a:Plan = plan(s,20,2,true);
+    let b:Plan = plan(s,5,0,false);
+    return s.space == 0 && a.documents == 2 && a.selected == 0 && a.terminal_rows == 6 && a.diagnostic && b.compact && b.documents == 0 && !b.diagnostic;
+}
