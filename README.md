@@ -9,6 +9,10 @@ Machine-native terminal UI framework for MNCS with constraint layout, structured
 bin/mncs-tui terminal-projection --format json
 ```
 
+```bash
+bin/mncs-desktop
+```
+
 Declared capabilities (declarations do not establish execution health):
 
 - `terminal-ui/0.1.0` — mncs-library (experimental)
@@ -19,6 +23,10 @@ Semantic sources and ownership: `.mncs/projections.json`.
 Machine-native terminal UI framework for MNCS, built around first-class geometry, constraint-based layout, structured rendering, and efficient terminal interaction.
 
 > **Status: experimental semantic vertical slice.** `mncs-tui` has validated MNCS source for typed geometry, bounded constraint solving, structured cells/frames, damage projection, generic events, composable widgets, focus, hit-testing, terminal command planning, and bounded chart primitives. Session transitions and terminal bytes are native. A caller with a terminal capability must perform physical I/O.
+
+## Resident desktop
+
+Run `bin/mncs-desktop` on Linux. Press `2a` for development and `m` for the menu. See the [desktop guide](docs/desktop.md) for prerequisites, native compositions, provider access and qualification.
 
 ## Why this project exists
 

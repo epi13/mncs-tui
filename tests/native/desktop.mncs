@@ -43,3 +43,69 @@ test last_preview_wins_and_capacity_is_bounded() -> (result:TestResult) {
     let p:Plan = core.plan(s,80,1,true);
     return from_assertion(equals_bool(true,s.bad && s.space == 0 && p.compact && p.documents == 1 && p.terminal_rows == 0,9106));
 }
+
+// Project ownership survives provider order changes and missing siblings.
+fn sources() -> (result:[u64;8]) { return [101,201,301,401,102,202,303,404]; }
+fn dev() -> (result:Session) {
+    let s:Session = core.initial();
+    return Session { ..s, desk:core.apply_profile(s.desk,core.profile(2)) };
+}
+test identity_and_provider_recovery() -> (result:TestResult) {
+    let f:Frame = core.interact(dev(),116,sources(),24,80,1,0);
+    let b:Frame = core.interact(f.state,0,[201,101,0,0,0,0,0,0],24,80,2,0);
+    let c:Frame = core.interact(b.state,0,[102,101,102,0,0,0,0,0],24,80,1,0);
+    return from_assertion(equals_bool(true,f.document == 102 && b.document == 101 && !b.layout.diagnostic
+        && c.document == 102 && c.group.count == 2 && c.layout.diagnostic,9107));
+}
+test role_group_and_owner_routing() -> (result:TestResult) {
+    let a:Frame = core.interact(dev(),103,sources(),24,80,0,0);
+    let b:Frame = core.interact(a.state,116,sources(),24,80,2,1);
+    let c:Frame = core.interact(b.state,118,sources(),24,80,2,1);
+    return from_assertion(equals_bool(true,a.group.count == 4 && b.owner == 2 && b.layout.diagnostic && c.request == 0,9108));
+}
+test fresh_authority_only() -> (result:TestResult) {
+    let a:Frame = core.interact(dev(),118,sources(),24,80,0,31);
+    let b:Frame = core.interact(a.state,118,sources(),24,80,0,0);
+    let c:Frame = core.interact(b.state,53,sources(),24,80,0,31);
+    let d:Frame = core.interact(c.state,115,sources(),24,80,0,31);
+    return from_assertion(equals_bool(true,a.request == 118 && b.request == 0 && !b.can_verify && d.request == 0 && d.visible.active.lower && d.state.desk.active.id == 2,9109));
+}
+test corrupted_state_and_small_screen() -> (result:TestResult) {
+    let a:Frame = core.interact(Session { ..dev(),version:999 },115,sources(),3,12,0,31);
+    let b:Frame = core.interact(dev(),115,sources(),24,15,0,31);
+    return from_assertion(equals_bool(true,a.recovered && a.request == 0 && a.state.version == 2 && b.layout.compact && !b.can_shell,9110));
+}
+test persistent_override_undo_and_bounds() -> (result:TestResult) {
+    let a:Frame = core.interact(dev(),43,sources(),40,120,0,0);
+    let b:Frame = core.interact(a.state,117,sources(),40,120,0,0);
+    let c:Frame = core.interact(b.state,107,sources(),40,120,0,0);
+    return from_assertion(equals_bool(true,a.layout.terminal_rows == 14 && b.layout.terminal_rows == 12 && c.state.offset == 0,9111));
+}
+
+test installed_composition_transaction() -> (result:TestResult) {
+    let a:Session = core.propose(dev(),[1,4,30,1,1,0,1]);
+    let b:Frame = core.interact(a,0,sources(),24,80,1,31);
+    let c:Frame = core.interact(a,97,sources(),24,80,1,31);
+    let d:Frame = core.interact(c.state,117,sources(),24,80,1,31);
+    return from_assertion(equals_bool(true,b.visible.active.lower && b.state.desk.active.id == 2 && !b.can_verify
+        && c.state.desk.active.id == 6 && c.layout.resources && d.visible.active.id == 2,9112));
+}
+test reject_schema_or_permission_payload() -> (result:TestResult) {
+    let a:Session = core.propose(dev(),[1,4,30,1,2,0,1]);
+    let b:Session = core.propose(a,[2,4,30,1,1,0,1]);
+    let c:Session = core.propose(b,[1,0,91,1,1,0,1]);
+    return from_assertion(equals_bool(true,a.desk.bad && b.desk.bad && c.desk.bad && c.desk.active.id == 2 && c.desk.pending == 0,9113));
+}
+test observer_continuity() -> (result:TestResult) {
+    let a:Frame = core.interact(dev(),116,sources(),24,80,0,0);
+    let b:Frame = core.interact(a.state,0,sources(),4,12,0,0);
+    let c:Frame = core.interact(a.state,0,sources(),60,140,0,31);
+    return from_assertion(equals_bool(true,b.document == c.document && b.layout.compact && !c.layout.compact && b.request == 0 && c.request == 0,9114));
+}
+
+test pointer_and_binding_equivalence() -> (result:TestResult) {
+    let a:Frame = core.interact(dev(),256,sources(),24,80,0,0);
+    let b:Frame = core.interact(dev(),109,sources(),24,80,0,0);
+    let c:Frame = core.interact(a.state,258,sources(),24,80,0,0);
+    return from_assertion(equals_bool(true,a.visible.menu && b.visible.menu && c.state.offset == 1 && c.request == 0,9115));
+}

@@ -1,7 +1,7 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "mncs-tui",
-  "revision": 3,
+  "revision": 4,
   "manifest_location": "in-repository",
   "authority": {
     "note": "TUI owns terminal geometry, input normalization, rendering, byte projection and session transitions. External providers own terminal effects and canonical repository observations."
@@ -20,6 +20,15 @@
     ],
     "consumes": [],
     "tests": [
+      {
+        "test": "desktop-resident",
+        "covers": ["terminal-ui"],
+        "obligation": "self",
+        "command": {
+          "argv": ["mncs-gen10", "test", "tests/native/desktop.mncs", "--library", "applications", "--library", "../mncs-test/native", "--library", "../mncs-stdlib/library", "--format", "json"],
+          "timeout_seconds": 120
+        }
+      },
       {
         "test": "framework-properties",
         "covers": [

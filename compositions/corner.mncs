@@ -1,0 +1,8 @@
+mncs 0.19;
+module desktop.preference;
+
+// Version, workspaces, shell percentage, lower status, memory,
+// automatic documents, diagnostics on failure.
+fn compose() -> (result:[u64;7]) {
+    return [1,4,30,1,1,0,1];
+}

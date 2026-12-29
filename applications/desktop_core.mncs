@@ -18,7 +18,7 @@ fn start() -> (result:Desk) {
     return Desk { active:profile(1), prior:profile(1), pending:0, space:0, tabs:[9;4], focus:[0;4], menu:false, inspect:false, bad:false };
 }
 fn apply_profile(s:Desk, p:Profile) -> (result:Desk) {
-    if p.id < 1 || p.id > 5 || p.spaces < 1 || p.spaces > 4 || p.split > 90 {
+    if p.id < 1 || p.id > 6 || p.spaces < 1 || p.spaces > 4 || p.split > 90 {
         return Desk { ..s, bad:true, pending:0 };
     }
     return Desk { ..s, active:p, prior:s.active, pending:0, space:s.space % p.spaces, bad:false };
@@ -56,7 +56,7 @@ fn plan(s:Desk, rows:u64, available:u64, failed:bool) -> (result:Plan) {
     let p:Profile = s.active;
     let count:u64 = select(s.tabs[s.space] == 9,select(p.docs,available,0),s.tabs[s.space]);
     let n:u64 = select(count > available,available,count);
-    let small:bool = rows < 10 || p.id == 4;
+    let small:bool = rows < 10 || constrained(p);
     let height:u64 = select(rows > 1000,1000,rows);
     return Plan { documents:n, selected:select(s.focus[s.space] < n,s.focus[s.space],0),
         terminal_rows:select(n > 0 && !small,height*p.split/100,0),
@@ -67,4 +67,123 @@ fn scenario() -> (result:bool) {
     let a:Plan = plan(s,20,2,true);
     let b:Plan = plan(s,5,0,false);
     return s.space == 0 && a.documents == 2 && a.selected == 0 && a.terminal_rows == 6 && a.diagnostic && b.compact && b.documents == 0 && !b.diagnostic;
+}
+
+fn constrained(p:Profile) -> (result:bool) {
+    return p.id == 4 || (p.id == 6 && p.spaces == 1 && p.split == 0);
+}
+// Resident protocol. Project ids are positions in the stable registration
+// table, not positions in the incoming snapshot. A document id is 100*owner
+// plus its role. Zero denotes a disconnected provider.
+record Session { version:u64, custom:Profile, desk:Desk, pinned:[u64;4], grouping:u64, offset:u64 }
+fn initial() -> (result:Session) {
+    return Session { version:2, custom:profile(1), desk:start(), pinned:[0;4], grouping:0, offset:0 };
+}
+fn valid_profile(p:Profile) -> (result:bool) {
+    return p.id >= 1 && p.id <= 6 && p.spaces > 0 && p.spaces <= 4 && p.split <= 90;
+}
+fn valid_session(s:Session) -> (result:bool) {
+    let d:Desk = s.desk;
+    iterate i over d.tabs carrying ok:bool = true {
+        next ok = ok && d.tabs[i] <= 9 && d.focus[i] < 8 && s.pinned[i] < 500;
+    }
+    return ok && s.version == 2 && valid_profile(s.custom) && valid_profile(d.active) && valid_profile(d.prior)
+        && d.space < d.active.spaces && d.pending <= 6 && s.grouping <= 1 && s.offset <= 4096;
+}
+// A portable composition is an admitted zero-argument MNCS function.
+// The first word is its schema version. No field can describe an effect.
+fn propose(s:Session, words:[u64;7]) -> (result:Session) {
+    let d:Desk = s.desk;
+    let custom:Profile = Profile { id:6, spaces:words[1], split:words[2],
+        lower:words[3] == 1, monitor:words[4] == 1, docs:words[5] == 1, failures:words[6] == 1 };
+    if words[0] != 1 || !valid_profile(custom) || words[3] > 1 || words[4] > 1 || words[5] > 1 || words[6] > 1 {
+        return Session { ..s, desk:Desk { ..d, bad:true, pending:0 } };
+    }
+    return Session { ..s, custom:custom, desk:Desk { ..d, pending:6, bad:false } };
+}
+fn projected(s:Session) -> (result:Desk) {
+    if s.desk.pending == 6 { return apply_profile(s.desk,s.custom); }
+    return preview(s.desk);
+}
+record Group { ids:[u64;8], count:u64 }
+fn collect(g:Group, id:u64, owner:u64, mode:u64) -> (result:Group) {
+    if id < 101 || id > 408 || id%100 < 1 || id%100 > 8 || g.count >= 8 { return g; }
+    if (mode == 0 && id/100 != owner) || (mode == 1 && id%100 != owner) { return g; }
+    iterate i over g.ids carrying duplicate:bool = false {
+        next duplicate = duplicate || g.ids[i] == id;
+    }
+    if duplicate { return g; }
+    return Group { ids:replace(g.ids,g.count,id), count:g.count+1 };
+}
+fn related(ids:[u64;8], owner:u64, mode:u64) -> (result:Group) {
+    let empty:Group = Group { ids:[0;8], count:0 };
+    iterate i over ids carrying group:Group = empty {
+        next group = collect(group,ids[i],owner,mode);
+    }
+    return group;
+}
+fn follow(d:Desk, g:Group, pin:u64) -> (result:Desk) {
+    let n:u64 = plan(d,20,g.count,false).documents;
+    iterate i over g.ids carrying pos:u64 = 0 {
+        next pos = select(i < n && g.ids[i] == pin,i,pos);
+    }
+    return Desk { ..d, focus:replace(d.focus,d.space,pos) };
+}
+fn transition(s:Session, key:u64, ids:[u64;8]) -> (result:Session) {
+    let d:Desk = s.desk;
+    if d.pending == 6 && key == 97 { return Session { ..s, desk:projected(s) }; }
+    if d.pending != 0 && key != 97 && key != 99 && key != 105 && key != 109 && (key < 49 || key > 53) { return s; }
+    if key == 0 || key == 114 || key == 118 || key == 111 || key == 115 || key == 102 || key == 104 { return s; }
+    if key == 106 { return Session { ..s, offset:select(s.offset < 4096,s.offset+1,4096) }; }
+    if key == 107 { return Session { ..s, offset:select(s.offset == 0,1,s.offset)-1 }; }
+    if key == 103 { return Session { ..s, grouping:1-s.grouping, offset:0 }; }
+    if key == 43 || key == 45 {
+        let p:Profile = d.active;
+        let size:u64 = select(key == 43,p.split+5,select(p.split < 5,5,p.split)-5);
+        return Session { ..s, desk:apply_profile(d,Profile { ..p, split:size }) };
+    }
+    let g:Group = related(ids,d.space+1,s.grouping);
+    let base:Desk = follow(d,g,s.pinned[d.space]);
+    let next_d:Desk = route(Desk { ..base, bad:false },key as byte,g.count);
+    if next_d.bad { return Session { ..s, desk:next_d }; }
+    if key == 100 || key == 116 || key == 120 {
+        let a:Plan = plan(next_d,20,g.count,false);
+        let chosen:u64 = select(a.documents == 0,0,g.ids[a.selected]);
+        return Session { ..s, desk:next_d, pinned:replace(s.pinned,d.space,chosen), offset:0 };
+    }
+    return Session { ..s, desk:next_d, offset:select(d.space == next_d.space,s.offset,0) };
+}
+record Frame {
+    state:Session, layout:Plan, visible:Desk, group:Group, document:u64,
+    owner:u64, request:u64, can_verify:bool, can_open:bool, recovered:bool,
+    can_shell:bool, can_fabric:bool, can_observe:bool, can_add:bool, can_cycle:bool,
+    watch_clock:bool, watch_activity:bool, width:u64, body_rows:u64
+}
+fn interact(saved:Session, key:u64, ids:[u64;8], rows:u64, cols:u64,
+            failed_owner:u64, grants:u64) -> (result:Frame) {
+    let valid:bool = valid_session(saved);
+    // Normalized secondary button and wheel events share keyboard operations.
+    let routed:u64 = select(key == 256,109,select(key == 257,107,select(key == 258,106,select(key <= 127,key,0))));
+    let s:Session = transition(select(valid,saved,initial()),routed,ids);
+    let p:Desk = projected(s);
+    let g:Group = related(ids,p.space+1,s.grouping);
+    let d:Desk = follow(p,g,s.pinned[p.space]);
+    let height:u64 = select(cols < 32,6,select(rows > 120,120,rows));
+    let a:Plan = plan(d,height,g.count,false);
+    let doc:u64 = select(a.documents == 0,0,g.ids[a.selected]);
+    let owner:u64 = select(doc == 0,p.space+1,doc/100);
+    let live:bool = s.desk.pending == 0 && valid;
+    let verify:bool = live && owner == 1 && grants%2 == 1;
+    let open:bool = live && doc != 0 && (grants/2)%2 == 1;
+    let shell:bool = live && (grants/4)%2 == 1 && !a.compact && d.active.split > 0;
+    let fabric:bool = live && (grants/8)%2 == 1;
+    let observe:bool = live && (grants/16)%2 == 1;
+    let request:u64 = select((key == 118 && verify) || (key == 111 && open) || (key == 115 && shell) || (key == 102 && fabric) || (key == 104 && observe),key,0);
+    let usable:u64 = select(height > 7,height,7)-7;
+    return Frame { state:s, visible:d, group:g, document:doc, owner:owner, request:request,
+        layout:Plan { ..a, diagnostic:failed_owner == owner && d.active.failures },
+        can_shell:shell, can_fabric:fabric, can_observe:observe, can_add:a.documents < g.count, can_cycle:a.documents > 1,
+        recovered:!valid, can_verify:verify, can_open:open, watch_clock:!constrained(d.active),
+        watch_activity:d.active.id == 3 || (d.active.id == 6 && d.active.monitor && !d.active.lower && !d.active.docs), width:select(cols > 160,160,cols),
+        body_rows:select(usable > a.terminal_rows,usable,a.terminal_rows)-a.terminal_rows };
 }

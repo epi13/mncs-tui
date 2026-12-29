@@ -12,11 +12,12 @@
   ],
   "dependencies": [],
   "entry": [
-    "bin/mncs-tui terminal-projection --format json"
+    "bin/mncs-tui terminal-projection --format json",
+    "bin/mncs-desktop"
   ],
   "purpose": "Machine-native terminal UI framework for MNCS with constraint layout, structured rendering, input decoding, session transitions and bounded byte projection.",
   "repository": "mncs-tui",
   "schema_version": "mncs.project-view/1",
-  "source_identity": "sha256:c65299e9192a00598d2057a348c4022a630cd00470929cbc14e40f0f07b6b15e",
+  "source_identity": "sha256:7b16fb1717524771cd51cc005eed38f474c543573fd12a1343bd7cf6574a02e0",
   "structure": {}
 }

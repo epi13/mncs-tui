@@ -1,1 +1,53 @@
-{"name":"tui-desktop","working_checkout":"current","intent":{"goal":"Native composable terminal desktop and qualification","repositories":["mncs-tui"],"forbidden_actions":["delete"]},"workspace_scope":{"repositories":["mncs-tui"]},"verification":{"enabled":false},"actions":{"enabled":false},"diagnostics":{"enabled":false},"family":{"enabled":false}}
+{
+  "name": "tui-desktop",
+  "working_checkout": "current",
+  "intent": {
+    "goal": "Native composable terminal desktop and qualification",
+    "repositories": [
+      "mncs-tui"
+    ],
+    "forbidden_actions": [
+      "delete"
+    ],
+    "protected_repositories": [
+      "mncs-doc",
+      "mncs-doctor",
+      "mncs-automation",
+      "mncs-forge",
+      "mncs-compiler",
+      "mncs-language",
+      "mncs-stdlib",
+      "mncs-vm",
+      "mncs-test",
+      "machine-native-complexity-development-specification"
+    ]
+  },
+  "workspace_scope": {
+    "repositories": [
+      "mncs-tui",
+      "mncs-doc",
+      "mncs-doctor",
+      "mncs-automation",
+      "mncs-forge",
+      "mncs-compiler",
+      "mncs-language",
+      "mncs-stdlib",
+      "mncs-vm",
+      "mncs-test",
+      "machine-native-complexity-development-specification"
+    ],
+    "kind": "workspace"
+  },
+  "verification": {
+    "enabled": false
+  },
+  "actions": {
+    "enabled": false
+  },
+  "diagnostics": {
+    "enabled": false
+  },
+  "family": {
+    "enabled": false
+  }
+}
