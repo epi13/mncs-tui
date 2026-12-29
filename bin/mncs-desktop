@@ -10,6 +10,42 @@ state_file=$store/desktop-v2.json
 composition=${MNCS_DESKTOP_COMPOSITION:-${XDG_CONFIG_HOME:-$HOME/.config}/mncs-tui/desktop.mncs}
 session=${MNCS_DESKTOP_SESSION:-}
 consumer=${MNCS_DESKTOP_CONSUMER:-local-agent}
+# Read registrations as data. No command, file locator or plugin from a
+# manifest is executed. Bound both the number and size of observations.
+catalog() {
+  local manifest repo bytes total=0 files=()
+  for manifest in ../mncs-*/.mncs/project.json; do
+    repo=${manifest%/.mncs/project.json}
+    [[ -f $manifest && ! -L $manifest && ! -L $repo && ! -L $repo/.mncs ]] || continue
+    bytes=$(stat -c %s "$manifest") || continue
+    ((bytes <= 262144)) || continue
+    if ((${#files[@]} >= 128 || total + bytes > 8388608)); then return 1; fi
+    files+=("$manifest")
+    total=$((total+bytes))
+  done
+  (("${#files[@]}")) || return 1
+  # jq variables must be passed literally.
+  # shellcheck disable=SC2016
+  local filter='select(type=="object" and (.repository|type)=="string")
+    | select(.repository|test("^mncs-[a-zA-Z0-9._-]{1,90}$"))
+    | select(input_filename==("../"+.repository+"/.mncs/project.json"))
+    | .repository as $r | .contracts.provides[]?
+    | select(.contract|type=="string") | select(.contract|test("^[a-zA-Z0-9._:-]{1,96}$"))
+    | [$r,.contract]|@tsv'
+  # A broken registration must not take every independent provider offline.
+  local registrations
+  if registrations=$(jq -r "$filter" "${files[@]}" 2>/dev/null); then
+    printf '%s\n' "$registrations" | LC_ALL=C sort -u
+  else
+    for manifest in "${files[@]}"; do
+      if registrations=$(jq -r "$filter" "$manifest" 2>/dev/null); then printf '%s\n' "$registrations"; fi
+    done | LC_ALL=C sort -u
+  fi
+}
+defaults=terminal-ui,ui-framework,machine-observation,engine-workloads
+contracts=$defaults
+activity=
+mode=
 json=0
 pointer=0
 observe=0
@@ -17,16 +53,44 @@ tools=0
 save=1
 for opt in "$@"; do
   case $opt in
+    --catalog) catalog; exit ;;
+    --contracts=*) contracts=${opt#*=} ;;
+    --start=*|--attach=*|--capture=*) mode=${opt%%=*}; mode=${mode#--}; activity=${opt#*=}; [[ -n $activity ]] || exit 2 ;;
     --tools) tools=1 ;;
     --json) json=1 ;;
     --observe) save=0; observe=1 ;;
     --pointer) pointer=1 ;;
     --temporary) save=0 ;;
-    --help) echo 'mncs-desktop [--tools] [--json] [--pointer] [--temporary | --observe]  m menu, q quit'; exit ;;
+    --help) echo 'mncs-desktop [--catalog] [--contracts=A,B,C,D] [--start=NAME|--attach=NAME|--capture=NAME] [--tools] [--json] [--pointer] [--temporary | --observe]  m menu, q quit'; exit ;;
     *) echo "unknown option: $opt" >&2; exit 2 ;;
   esac
 done
 if ((json)) && [[ -t 0 ]]; then echo "Supply keys on stdin for --json" >&2; exit 2; fi
+IFS=, read -ra requested <<<"$contracts"
+[[ ${#requested[@]} == 4 && $contracts =~ ^[a-zA-Z0-9._:-]{1,96}(,[a-zA-Z0-9._:-]{1,96}){3}$ ]] || { echo 'Expected four capability names' >&2; exit 2; }
+if [[ -n $activity ]]; then
+  [[ $activity =~ ^[a-zA-Z0-9_-]{1,40}$ ]] || exit 2
+  target=mncs-$activity
+  # A private tmux server holds the same desktop process and children
+  # across detach, read-only observation and interactive reattachment.
+  mux=(tmux -L "mncs-desktop-v1-$activity" -f /dev/null)
+  if [[ $mode == start ]]; then
+    ((save && !observe && !json)) || { echo "Named activities require a persistent writer" >&2; exit 2; }
+    args=(bin/mncs-desktop "--contracts=$contracts")
+    if ((tools)); then args+=(--tools); fi
+    if ((pointer)); then args+=(--pointer); fi
+    exec "${mux[@]}" new-session -d -s "$target" -c "$PWD" -e "MNCS_DESKTOP_ACTIVITY=$activity" "${args[@]}"
+  fi
+  if [[ $mode == capture ]]; then exec "${mux[@]}" capture-pane -p -t "=$target:0.0"; fi
+  if ((observe)); then exec "${mux[@]}" attach-session -r -t "=$target"; fi
+  exec "${mux[@]}" attach-session -t "=$target"
+fi
+if [[ -n ${MNCS_DESKTOP_ACTIVITY:-} || $contracts != "$defaults" ]]; then
+  namespace=$(printf '%s\n%s' "${MNCS_DESKTOP_ACTIVITY:-}" "$contracts" | sha256sum | cut -c1-24)
+  store=$store/$namespace
+  mkdir -p "$store"
+  state_file=$store/desktop-v2.json
+fi
 if ((save)); then
   exec 9>"$store/desktop.lock"
   flock -n 9 || { echo 'Desktop already open. Use --temporary for a viewer.' >&2; exit 1; }
@@ -38,19 +102,29 @@ cleanup() {
     wait "$pid" 2>/dev/null || :
   fi
   if [[ -t 0 ]]; then
-    if ((pointer)); then printf '\033[?1000l\033[?1006l'; fi
-    printf '\033[?25h\033[?1049l'; fi
+    printf '%s' "${leave:-}"
+  fi
   rm -rf -- "$work"
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 "$vm" compile applications/desktop_core.mncs --output "$work/core.vm" >"$work/build"
-coproc ENGINE { exec "$vm" serve --artifact "$work/core.vm"; }
+# Consume the verbose execution receipt before Bash's byte-at-a-time
+# pipe reader. Preserve the artifact identity and typed application result.
+coproc ENGINE {
+  { printf '%s\n' "$BASHPID" >"$work/vm.pid"; exec "$vm" serve --artifact "$work/core.vm"; } |
+    jq --unbuffered -c '
+      if .id=="paint" and .ok and .result.execution.status=="returned" then
+        {id,ok,text:(.result.execution.returned[0].sequence.values|map(.integer.value)|implode)}
+      elif .id then del(.result.record.arguments,.result.record.returned)
+      else . end'
+}
 pid=$ENGINE_PID
 exec 7<&"${ENGINE[0]}" 8>&"${ENGINE[1]}"
 writer=${ENGINE[1]}
 exec {writer}>&-
 IFS= read -r -t 10 ready <&7
+vm_pid=$(<"$work/vm.pid")
 jq -e --slurpfile build "$work/build" '.artifact_id==$build[0].artifact_id and .schema_version=="mncs.vm.session/1"' <<<"$ready" >/dev/null
 rpc() {
   printf '%s\n' "$1" >&8
@@ -69,36 +143,121 @@ restore() {
   if [[ -e $state_file ]]; then notice="Invalid saved state: defaults restored"; fi
 }
 if ((save || observe)); then restore; fi
-declare -a repos=(none mncs-tui mncs-ui mncs-platform mncs-engine)
-declare -A paths=([101]=README.md [102]=applications/desktop_core.mncs
-  [201]=README.md [202]=src/ui/node.mncs [301]=README.md [303]=.mncs/project.json
-  [401]=README.md [404]=.mncs/project-state.json)
-declare -a caps
+# Only the replaceable transport touches descriptors. MNCS owns packet
+# interpretation and terminal control sequences.
+terminal_call() {
+  local request
+  request=$(jq -cn --arg function "$1" --arg data "$2" --argjson pointer "$pointer" '
+    def num: {integer:{type:{bits:64,signed:false},value:.}};
+    {schema_version:"mncs.vm.session/1",id:"wire",request:{schema_version:"0.1",
+      target:{module:"tui.desktop_core",function:$function},step_budget:10000,
+      arguments:(if $function=="anchor" then [($data|tonumber|num)]
+                 elif $function=="key_event" then [{sequence:{values:($data|explode|map(num))}}]
+                 else [($data|tonumber|num),{boolean:{value:($pointer==1)}}] end)}}')
+  rpc "$request" || return 1
+  jq -er 'select(.ok and .id=="wire" and .result.execution.status=="returned") |
+    .result.execution.returned[0] | if .sequence then .sequence.values|map(.byte.value)|implode else .integer.value end' <<<"$reply"
+}
+paint_frame() {
+  local request
+  request=$(jq -cn --arg data "$1" --argjson width "$width" --argjson rows "$rows" '
+    def num: {integer:{type:{bits:64,signed:false},value:.}};
+    {schema_version:"mncs.vm.session/1",id:"paint",request:{schema_version:"0.1",
+      target:{module:"tui.desktop_core",function:"paint"},step_budget:500000,
+      arguments:[{sequence:{values:($data|explode|.[0:1024]|map(num))}},
+        ($width|num),([$rows-2,1]|max|num)]}}')
+  rpc "$request" || return 1
+  jq -er 'select(.ok and .id=="paint") | .text' <<<"$reply"
+}
+leave=''
+if [[ -t 0 ]]; then
+  enter=$(terminal_call terminal_bytes 1)
+  repaint=$(terminal_call terminal_bytes 2)
+  leave=$(terminal_call terminal_bytes 3)
+fi
+declare -a repos=(none) caps ids
+declare -A paths
 discover() {
+  local i role repo cap matches file
+  local -a candidates
+  if ! catalog >"$work/catalog"; then
+    notice='Discovery budget exceeded. Providers offline.'
+    : >"$work/catalog"
+  fi
   ids=()
+  paths=()
   for i in 1 2 3 4; do
-    caps[i]=$(jq -er --arg repo "${repos[i]}" 'select(.repository==$repo)| .contracts.provides[0].contract|select(type=="string" and test("^[a-zA-Z0-9._:-]{1,96}$"))' "../${repos[i]}/.mncs/project.json" 2>/dev/null || echo offline)
+    cap=${requested[i-1]}
+    mapfile -t candidates < <(awk -F '\t' -v cap="$cap" '$2==cap {print $1}' "$work/catalog")
+    repo=${repos[i]:-}
+    if [[ $repo == unavailable ]]; then repo=""; fi
+    matches=${#candidates[@]}
+    caps[i]=offline
+    # Never substitute another provider for a pinned activity on refresh.
+    if ((matches == 1)) && [[ -z $repo || $repo == "${candidates[0]}" ]]; then
+      repo=${candidates[0]}
+      caps[i]=$cap
+    elif ((matches > 1)); then
+      notice="Ambiguous provider for $cap"
+    fi
+    repos[i]=${repo:-unavailable}
+    paths[$((i*100+1))]=README.md
+    case "$i:$repo" in
+      1:mncs-tui) paths[102]=applications/desktop_core.mncs ;;
+      2:mncs-ui) paths[202]=src/ui/node.mncs ;;
+      4:*) paths[404]=.mncs/project-state.json ;;
+      *) paths[$((i*100+3))]=.mncs/project.json ;;
+    esac
   done
-  for i in 101 201 301 401 102 202 303 404; do
-    file="../${repos[i/100]}/${paths[$i]}"
-    if [[ ${caps[i/100]} != offline && -f $file && -r $file && ! -L $file ]]; then ids+=("$i"); else ids+=(0); fi
+  for role in 1 2 3 4; do
+    for i in 1 2 3 4; do
+      id=$((i*100+role))
+      [[ -v paths[$id] ]] || continue
+      file="../${repos[i]}/${paths[$id]}"
+      if [[ ${caps[i]} != offline && -f $file && -r $file && ! -L $file ]]; then ids+=("$id"); else ids+=(0); fi
+    done
   done
 }
 discover
 failed=0
 receipt='No verification this session'
-allows_verify() {
-  [[ $session == ses_* ]] && timeout -k 2 45 mncs-env authority "$session" --consumer "$consumer" --action verify --target mncs-tui 2>/dev/null |
-    jq -e '.evaluation.verdict=="allow"' >/dev/null
+# All optional operations are rechecked for the exact live target. The
+# operator-configured Environment provider owns signature and revision checks.
+authorized() {
+  local verb target response
+  [[ $tools == 1 && $observe == 0 && $session == ses_* && ${caps[owner]} != offline ]] || return 1
+  case "$1" in
+    118) [[ ${repos[owner]} == mncs-tui ]] || return 1; verb=verify; target=mncs-tui ;;
+    115) verb=execute; target=$(realpath -- "../${repos[owner]}") ;;
+    111) verb="read"; target=$(realpath -e -- "$file") || return 1 ;;
+    102) verb="read"; target=mncs-fabric ;;
+    104) verb="read"; target=mncs-environment ;;
+    *) return 1 ;;
+  esac
+  if [[ $verb == execute || $verb == verify ]]; then
+    [[ -n ${MNCS_RELATIONS_CONFIG:-} ]] || return 1
+  fi
+  response=$(timeout -k 2 45 mncs-env authority "$session" --consumer "$consumer" --action "$verb" --target "$target" 2>/dev/null) || return 1
+  jq -e --arg verb "$verb" --arg actor "$consumer" '
+    .context.subject==$actor and .evaluation.verdict=="allow" and
+    ($verb=="read" or (.evaluation.relations |
+      .outcome=="Proceed" and .unresolved==[] and
+      (.resource|startswith("checkout:")) and
+      (.revision|type=="string" and length>0) and
+      (.snapshot|type=="string" and length>0) and
+      (.observed_at|type=="number" and .<=now and .>=now-30)))' <<<"$response" >/dev/null || return 1
+  decision=$(jq -c --arg verb "$verb" --arg target "$target" '.evaluation|{event_reference,relations,verdict,action:$verb,target:$target}' <<<"$response") || return 1
 }
-verify_candidate=0
+decision=null
 grants=0
-if ((tools && !observe)); then
-  if command -v mncs-gen10 >/dev/null && [[ $session == ses_* ]]; then verify_candidate=1; fi
+if ((tools && !observe)) && [[ $session == ses_* ]]; then
+  if [[ -n ${MNCS_RELATIONS_CONFIG:-} ]]; then
+    if command -v mncs-gen10 >/dev/null && [[ ${repos[1]} == mncs-tui ]]; then ((grants+=1)); fi
+    if command -v tmux >/dev/null && [[ -t 0 ]]; then ((grants+=4)); fi
+  fi
   if command -v less >/dev/null && [[ -t 0 ]]; then ((grants+=2)); fi
   if command -v mncs-fabric >/dev/null && [[ -S $HOME/.local/state/mncs-fabric/controller-admin.sock ]]; then ((grants+=8)); fi
-  if command -v mncs-env >/dev/null && [[ $session == ses_* ]]; then ((grants+=16)); fi
-  if command -v tmux >/dev/null && [[ -t 0 ]]; then ((grants+=4)); fi
+  if command -v mncs-env >/dev/null; then ((grants+=16)); fi
 fi
 frame() {
   local request
@@ -232,15 +391,16 @@ draw() {
     printf 'on demand | verify %s | read %s | x removes a view only\n' "$verify" "$open"
     if ((owner==1)); then printf 'evidence %s\n' "$receipt"; fi
   fi
-  if [[ $activity == true ]]; then
-    printf 'VM pid %s | ' "$pid"
-    ps -p "$pid" -o rss=,time=,comm= | clean
+  if [[ $activity == true && ${caps[owner]} != offline ]]; then
+    printf 'VM pid %s | ' "$vm_pid"
+    ps -p "$vm_pid" -o rss=,time=,comm= | clean
     printf 'Provider %s | %s\n' "${caps[owner]}" "$(git -C "../${repos[owner]}" log -1 --format='%h %s' 2>/dev/null | clean)"
     ps -u "$UID" -o pid=,rss=,comm= --sort=-rss | sed -n '1,3p' | clean
   fi
+  if [[ ${caps[owner]} == offline ]]; then printf 'Offline: %s (r retries)\n' "${requested[owner-1]}"; fi
   if ((doc && body)); then
     if [[ -r $file && ! -L $file ]]; then
-      LC_ALL=C sed -n "$((offset+1)),$((offset+body))p;$((offset+body))q" "$file" | clean
+      LC_ALL=C sed -n "$((offset+1)),$((offset+body))p;$((offset+body))q" "$file"
     else echo 'Provider disconnected. Press r.'; fi
   fi
   if ((shellrows)); then
@@ -251,10 +411,7 @@ draw() {
 key=0
 resize=0
 trap 'resize=1' WINCH
-if [[ -t 0 ]]; then
-  printf '\033[?1049h\033[?25l'
-  if ((pointer)); then printf '\033[?1000h\033[?1006h'; fi
-fi
+if [[ -t 0 ]]; then printf '%s' "$enter"; fi
 present() {
   local key=$1
   rows=24 cols=80
@@ -263,17 +420,14 @@ present() {
     if ((rows == 0 || cols == 0)); then rows=24 cols=80; fi
   fi
   if ((key == 114)); then
-    discover
+    discover || return 1
     if ((observe)); then restore; key=0; fi
   fi
   if ((key == 108)); then
     if ! load_composition; then notice='Composition unavailable or invalid. Retained previous configuration.'; fi
     key=0
   fi
-  if ((verify_candidate && (key==109 || key==118 || key==114))); then
-    grants=$((grants & ~1))
-    if allows_verify; then grants=$((grants | 1)); fi
-  fi
+  decision=null
   if ! frame "$key"; then
     [[ $key == 0 && $state != "$initial" ]] || exit 1
     state=$initial
@@ -282,22 +436,27 @@ present() {
   fi
   file=''
   if ((doc)); then file="../${repos[owner]}/${paths[$doc]}"; fi
-  if ((action)); then effects
+  if ((action)); then
+    if authorized "$action"; then effects
+    else
+      notice='Operation withheld: missing or denied authority'
+      frame 0
+    fi
   elif [[ $key == 118 || $key == 115 || $key == 111 || $key == 102 || $key == 104 ]]; then notice='Unavailable in this context'; fi
   if ((save && key != 0 && pending == 0 && key != 114)) && [[ $bad == false ]]; then persist; fi
   if ((json)); then
-    jq -ce --arg repo "${repos[owner]}" --arg contract "${caps[owner]}" --arg notice "$notice" '
+    jq -ce --arg repo "${repos[owner]}" --arg contract "${caps[owner]}" --arg notice "$notice" --argjson decision "$decision" '
       {schema_version:"mncs.tui.desktop-frame/1",artifact:.result.record.artifact_id,
-       repository:$repo,capability:$contract,notice:$notice,frame:.result.execution.returned[0]}' <<<"$reply"
+       repository:$repo,capability:$contract,notice:$notice,authority:$decision,frame:.result.execution.returned[0]}' <<<"$reply"
     notice=''
     return
   fi
   status_bar=$(sample_status)
-  output=$(draw | LC_ALL=C cut -c "1-$width" | sed -n "1,$((rows>2?rows-2:1))p")
-  if [[ -t 0 ]]; then printf '\033[H\033[2J'; fi
+  output=$(paint_frame "$(draw | LC_ALL=C cut -b 1-512)")
+  if [[ -t 0 ]]; then printf '%s' "$repaint"; fi
   printf '%s\n' "$output"
   if [[ $lower == true ]]; then
-    if [[ -t 0 ]]; then printf '\033[%s;1H' "$((rows-1))"; fi
+    if [[ -t 0 ]]; then printf '%s' "$(terminal_call anchor "$rows")"; fi
     printf '%.*s\n' "$width" "$status_bar"
   fi
   printf '%.*s' "$width" 'm menu | i inspect | q quit'
@@ -318,22 +477,13 @@ while :; do
   else
     IFS= read -rsn1 input || break
   fi
-  [[ $input != q ]] || break
+  packet=${input:-$'\n'}
   if [[ $input == $'\033' ]]; then
-    packet=''
     while ((${#packet}<24)) && IFS= read -rsn1 -t .06 ch; do
       packet+=$ch
-      if [[ $packet == *[Mm] || $packet == '[A' || $packet == '[B' ]]; then break; fi
+      if ((${#packet} >= 3)) && [[ $ch =~ [@-~] ]]; then break; fi
     done
-    case "$packet" in
-      '[A') key=107 ;;
-      '[B') key=106 ;;
-      '[<2;'*M) key=256 ;;
-      '[<64;'*M) key=257 ;;
-      '[<65;'*M) key=258 ;;
-      *) key=0 ;;
-    esac
-  else
-    printf -v key '%d' "'${input:-r}"
   fi
+  key=$(terminal_call key_event "$packet")
+  if ((key == 113)); then break; fi
 done

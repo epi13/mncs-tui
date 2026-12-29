@@ -26,7 +26,7 @@ Machine-native terminal UI framework for MNCS, built around first-class geometry
 
 ## Resident desktop
 
-Run `bin/mncs-desktop` on Linux. Press `2a` for development and `m` for the menu. See the [desktop guide](docs/desktop.md) for prerequisites, native compositions, provider access and qualification.
+Run `bin/mncs-desktop` on Linux. Press `2a` for development and `m` for the menu. List registered capabilities with `bin/mncs-desktop --catalog`. Use `--start=review` and `--attach=review` for a persistent activity. See the [desktop guide](docs/desktop.md) for native compositions, signed operations and qualification.
 
 ## Why this project exists
 

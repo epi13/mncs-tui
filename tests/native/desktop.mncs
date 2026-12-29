@@ -109,3 +109,32 @@ test pointer_and_binding_equivalence() -> (result:TestResult) {
     let c:Frame = core.interact(a.state,258,sources(),24,80,0,0);
     return from_assertion(equals_bool(true,a.visible.menu && b.visible.menu && c.state.offset == 1 && c.request == 0,9115));
 }
+
+test terminal_control_bytes() -> (result:TestResult) {
+    let enter:[byte;up_to 64] = core.terminal_bytes(1,true);
+    let leave:[byte;up_to 64] = core.terminal_bytes(3,true);
+    let anchor:[byte;up_to 16] = core.anchor(24);
+    return from_assertion(equals_bool(true,enter.len == 30 && leave.len == 30 && enter[0] == 27
+        && leave[29] == 108 && anchor[3] == 50 && anchor[4] == 51,9116));
+}
+test wire_keys_and_mouse() -> (result:TestResult) {
+    return from_assertion(equals_bool(true,core.key_event([27,91,65]) == 107
+        && core.key_event([27,91,66]) == 106 && core.key_event([118]) == 118
+        && core.key_event([27,91,60,50,59,49,50,48,59,49,48,77]) == 256
+        && core.key_event([27,91,60,54,53,59,49,59,49,77]) == 258,9117));
+}
+test malformed_wire_never_dispatches() -> (result:TestResult) {
+    return from_assertion(equals_bool(true,core.key_event([]) == 0 && core.key_event([27]) == 0
+        && core.key_event([27,91,118]) == 0 && core.key_event([27,91,60,50,59,48,59,49,77]) == 0
+        && core.key_event([27,91,60,50,59,49,59,49,109]) == 0 && core.key_event([27,91,60,50,59,49,77]) == 0,9118));
+}
+test unicode_clipping_and_escape_suppression() -> (result:TestResult) {
+    let line:[u64;up_to 1024] = core.paint([27,65,769,30028,66,10,0,67,10,68],3,2);
+    return from_assertion(equals_bool(true,line.len == 6 && line[0] == 65 && line[1] == 769
+        && line[2] == 30028 && line[3] == 10 && line[4] == 67 && line[5] == 10,9119));
+}
+test bounded_tiny_presentation() -> (result:TestResult) {
+    let line:[u64;up_to 1024] = core.paint([30028,65,10,66],1,1);
+    let empty:[u64;up_to 1024] = core.paint([65,66,67],80,0);
+    return from_assertion(equals_bool(true,line.len == 1 && line[0] == 10 && empty.len == 0,9120));
+}

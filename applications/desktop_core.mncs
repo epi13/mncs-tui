@@ -187,3 +187,82 @@ fn interact(saved:Session, key:u64, ids:[u64;8], rows:u64, cols:u64,
         watch_activity:d.active.id == 3 || (d.active.id == 6 && d.active.monitor && !d.active.lower && !d.active.docs), width:select(cols > 160,160,cols),
         body_rows:select(usable > a.terminal_rows,usable,a.terminal_rows)-a.terminal_rows };
 }
+
+// Terminal wire boundary. Zero denotes an unbound or incomplete input.
+// Transport supplies bytes only. No escape packet can dispatch a tool.
+record MouseWire { field:u64, value:u64, digits:u64, button:u64, valid:bool }
+fn field(m:MouseWire, b:u64) -> (result:MouseWire) {
+    if !m.valid { return m; }
+    if b == 59 && m.field < 2 && m.digits > 0 && (m.field == 0 || m.value > 0) {
+        return MouseWire { field:m.field+1, value:0, digits:0,
+            button:select(m.field == 0,m.value,m.button), valid:true };
+    }
+    if b < 48 || b > 57 || m.digits >= 5 { return MouseWire { ..m, valid:false }; }
+    return MouseWire { ..m, value:m.value*10+b-48, digits:m.digits+1 };
+}
+fn key_event(raw:[u64;up_to 24]) -> (result:u64) {
+    if raw.len == 0 { return 0; }
+    if raw.len == 1 {
+        if raw[0] == 10 || raw[0] == 13 { return 114; }
+        return select(raw[0] >= 32 && raw[0] < 127,raw[0],0);
+    }
+    if raw.len < 3 { return 0; }
+    if raw[0] != 27 || raw[1] != 91 { return 0; }
+    if raw.len == 3 { return select(raw[2] == 65,107,select(raw[2] == 66,106,0)); }
+    if raw[2] != 60 || raw[raw.len-1] != 77 { return 0; }
+    let init:MouseWire = MouseWire { field:0, value:0, digits:0, button:0, valid:true };
+    iterate i over raw carrying m:MouseWire = init {
+        next m = select(i >= 3 && i+1 < raw.len,field(m,raw[i]),m);
+    }
+    if !m.valid || m.field != 2 || m.value == 0 { return 0; }
+    return select(m.button == 2,256,select(m.button == 64,257,select(m.button == 65,258,0)));
+}
+fn terminal_bytes(op:u64, pointer:bool) -> (result:[byte;up_to 64]) {
+    if op == 1 {
+        if pointer { return [27,91,63,49,48,52,57,104,27,91,63,50,53,108,27,91,63,49,48,48,48,104,27,91,63,49,48,48,54,104]; }
+        return [27,91,63,49,48,52,57,104,27,91,63,50,53,108];
+    }
+    if op == 2 { return [27,91,72,27,91,50,74]; }
+    if op == 3 {
+        if pointer { return [27,91,63,49,48,48,48,108,27,91,63,49,48,48,54,108,27,91,63,50,53,104,27,91,63,49,48,52,57,108]; }
+        return [27,91,63,50,53,104,27,91,63,49,48,52,57,108];
+    }
+    return [];
+}
+
+// Render bounded scalar input from providers. Terminal escape sequences
+// are generated separately, never sourced from content.
+fn cells(cp:u64) -> (result:u64) {
+    if (cp >= 768 && cp <= 879) || (cp >= 65024 && cp <= 65039) { return 0; }
+    if (cp >= 4352 && cp <= 4447) || (cp >= 11904 && cp <= 42191)
+        || (cp >= 44032 && cp <= 55203) || (cp >= 63744 && cp <= 64255)
+        || (cp >= 65281 && cp <= 65376) || (cp >= 127744 && cp <= 129791)
+        || (cp >= 131072 && cp <= 262141) { return 2; }
+    return 1;
+}
+record Screen { data:[u64;1024], length:u64, x:u64, y:u64 }
+fn glyph(s:Screen, cp:u64, width:u64, height:u64) -> (result:Screen) {
+    if s.length >= 1024 || s.y >= height { return s; }
+    if cp == 10 {
+        return Screen { data:replace(s.data,s.length,10), length:s.length+1, x:0, y:s.y+1 };
+    }
+    if cp < 32 || (cp >= 127 && cp <= 159) || (cp >= 8234 && cp <= 8238)
+        || (cp >= 8294 && cp <= 8297) || (cp >= 55296 && cp <= 57343) || cp > 1114111 { return s; }
+    let size:u64 = cells(cp);
+    if size == 0 && s.x == 0 { return s; }
+    if s.x+size > width { return Screen { ..s,x:width+1 }; }
+    return Screen { ..s, data:replace(s.data,s.length,cp), length:s.length+1, x:s.x+size };
+}
+fn paint(input:[u64;up_to 1024], cols:u64, rows:u64) -> (result:[u64;up_to 1024]) {
+    let blank:Screen = Screen { data:[0;1024],length:0,x:0,y:0 };
+    let width:u64 = select(cols > 160,160,cols);
+    iterate i over input carrying s:Screen = blank {
+        next s = glyph(s,input[i],width,rows);
+    }
+    let data:[u64;1024] = s.data;
+    return data[0..s.length];
+}
+fn anchor(rows:u64) -> (result:[byte;up_to 16]) {
+    let y:u64 = select(rows > 999,999,select(rows <= 1,2,rows))-1;
+    return [27,91,(48+y/100) as byte,(48+(y/10)%10) as byte,(48+y%10) as byte,59,49,72];
+}

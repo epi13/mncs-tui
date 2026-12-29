@@ -80,95 +80,148 @@ values. Errors retain the committed profile. To remove the source move it
 out of the config directory. Select 1a to revert to built-in defaults.
 Version files with your project. No package service is required.
 
-## Live capabilities
+## Live activities and discovery
 
-The default is a local read-only projection. Use `bin/mncs-desktop --tools`
-to expose optional local operations. The adapter checks both the fresh input
-and matching VM request. Saved profiles cannot enable these operations.
+```bash
+bin/mncs-desktop --catalog
+bin/mncs-desktop --start=review --contracts=terminal-ui,debugger,family-map,public-controller-contract
+bin/mncs-desktop --attach=review
+```
 
-* o opens the selected file with secure-mode less. s opens a real tmux
-  shell in the owning repository. Within tmux it splits below the current
-  pane according to the current percentage. Otherwise it starts a session.
-  Use normal tmux pane navigation. The shell has your local user privileges.
-* f requests a read-only Collamore02 status from the local Fabric controller.
-* Set MNCS_DESKTOP_SESSION and MNCS_DESKTOP_CONSUMER to an existing
-  Environment session and its consumer. h reads up to eight live claims.
-  v executes only the native desktop regression suite on the TUI target
-  after a fresh Environment verify allowance. Missing or denied authority
-  prevents execution. The result follows its owning project. No arbitrary
-  commands, remote jobs or service mutations are accepted by the menu.
+In the attached terminal type `2awti` to inspect the debugger manifest.
+Detach with Ctrl-b followed by d. These two commands inspect the same live
+activity without taking over its keyboard.
 
-The provider table reads four existing repository manifests and at most
-eight document references. Registration slots are TUI, UI, Platform and
-Engine. Roles are overview, source, manifest and project state. An identity
-combines owner and role independently of enumeration order. Providers sample
-on demand. The VM owns state transitions, matching, focus, menu availability,
-placement and intent. The Linux adapter owns terminal presentation, key
-decoding, VM framing, persistence and explicit effects. The VM service uses
-stdio with immutable admitted code and no network listener.
+```bash
+bin/mncs-desktop --capture=review
+bin/mncs-desktop --attach=review --observe
+```
+
+Reattach interactively and press w to switch to Atlas. The desktop VM,
+focus and any additional panes in the tmux session survive detach. Exit
+the desktop with q and close any remaining shells independently.
+Use an ordinary terminal outside another tmux client. Named activities
+use a separate tmux server per name under the same OS account. Read-only
+attachment controls input on that client. It does not isolate mutually
+untrusted people sharing one Unix account. Process continuity ends when
+the server exits. Saved profiles can still be restored.
+
+The four contract names select workspace providers. Defaults are terminal-ui,
+ui-framework, machine-observation and engine-workloads. The catalog reads
+sibling mncs-* project registrations, checks directory and declared repository
+identity, excludes symlinks and never executes manifest commands. Bounds are
+128 manifests, 256 KiB per file and 8 MiB total. At most eight document
+references are realized. Generic roles expose README and manifest or project
+state. The default TUI and UI providers also expose source. An advertised
+contract does not establish runtime health or grant permission.
+
+Press r to rediscover. Missing or ambiguous bindings go offline. A different
+repository cannot silently replace a bound owner during an activity. The
+original owner can reconnect. Named activities and custom contract sets have
+separate state directories. A fresh launch resolves names anew.
+
+## Authority and effects
+
+Use --tools only in an Environment-managed session. Set MNCS_DESKTOP_SESSION
+and MNCS_DESKTOP_CONSUMER to the existing session and consumer at launch.
+Menu entries are candidate actions. Every optional dispatch requires the
+matching native request, fresh input and Environment allowance. In JSON mode
+the authority field records the successful decision. A withheld operation
+returns a notice and no dispatch.
+
+| Key | Target | Required observation |
+| --- | --- | --- |
+| o | Selected file in secure-mode less | Environment read |
+| f | Collamore02 status from the local Fabric controller | Environment read on mncs-fabric |
+| h | Up to eight current claims | Environment read on mncs-environment |
+| v | Native desktop suite in mncs-tui | Environment verify and signed Proceed |
+| s | Local tmux shell in the owning repository | Environment execute and signed Proceed |
+
+Verification and shell launch require the operator's existing
+MNCS_RELATIONS_CONFIG binding. Keep it outside writable projects. The
+Environment relational provider checks the authenticated principal, session,
+target checkout, revision, action and signed observations. The desktop
+requires Proceed, a snapshot, a revision, an exact checkout resource, no
+unresolved findings and an observation at most 30 seconds old. Missing
+configuration, evidence, timeout and refusal fail closed. No configuration
+file or key binding can supply a grant. A shell runs with the OS user's
+privileges. Its authorization must cover an interactive session. The
+desktop does not mediate commands subsequently entered into that shell.
+
+## Terminal boundary
+
+The admitted core interprets raw key packets and SGR mouse events and emits
+alternate-screen, cursor, pointer, repaint and status placement sequences.
+It clips provider text, removes terminal controls and handles common wide
+and combining characters. Frames carry up to 1,024 scalars and 160 columns.
+Input packets carry at most 24 scalars. This is not full grapheme shaping.
+Bash still transfers bytes through file descriptors, collects bounded lines,
+reads dimensions and handles signals. jq frames the resident VM protocol.
+The current VM serve contract exposes no direct TTY descriptor operations.
+The service has no network listener. The input timeout handles resize events
+without polling providers. The shell adapter presents labels and executes
+the small fixed set of authorized effects.
 
 ## Qualification
 
-Run `tests/desktop-session.sh` with sibling checkouts for transport coverage.
-The test isolates state, checks permissions and interruption recovery, and
-loads each sample. Native tests are registered as desktop-resident.
-
 ```bash
 mncs-gen10 test tests/native/desktop.mncs --library applications --library ../mncs-test/native --library ../mncs-stdlib/library --format text
+tests/desktop-session.sh
+tests/desktop-continuity.sh
 ```
 
-15 cases passed on Fedora and on collamore02-windows, Fabric job
-mncs-control:616120a91a5a3d76839b, EXECUTED, exit 0. Windows coverage is
-the reducer only. Both Fedora and the x86_64 Alpine 3.25.1 musl VM produced
-artifact sha256:5b08c6749bab5eeebd5a093331b3cf08fa73a6609c5e826c49413307700304e9.
-An isolated offline Alpine container capped at 128 MiB ran the scenario
-and served interactive calls from a Fedora adapter. It required the matching
-musl libgcc_s.so.1. No shared Alpine instance or project was modified.
-This does not qualify a Pi or the full transport on Alpine.
+The last test needs tmux, procps, Debug and Atlas. It creates dedicated
+temporary sessions. The transport suite checks malformed, ambiguous,
+substituted and returning provider fixtures and private state recovery.
 
-Captured terminal, resized from 90×28 to 55×14, shell allocation 8 to 4 rows
+* Fedora and collamore02-windows passed 20 native cases. Fabric job
+  mncs-control:2939f179ae9862dd0930 reported EXECUTED and exit 0. Windows
+  coverage is the native core only.
+* Fedora and x86_64 Alpine 3.25.1 musl produced the same VM artifact
+  sha256:bbc239e2b5d573b4cecaa572b6f133fdbc2f7f6a79f6670267ae7d002ca46a23.
+  An isolated network-disabled Alpine container with 128 MiB and the
+  matching musl libgcc_s.so.1 served the debugger workspace to a Fedora
+  adapter. No shared Alpine instance or Pi was used.
+* The live catalog returned 135 contract registrations. In a real named
+  activity a read-only client could not switch projects. The next interactive
+  client switched from Debug to Atlas while VM PID 2398494 remained unchanged.
+* Real Environment read decisions returned live Fabric availability and
+  claims. No operational signing configuration was available for live
+  verification or shell execution. An isolated temporary Git checkout,
+  authenticated test session and the existing Environment two-replica
+  signed fixture authorized the actual native suite. The next signed
+  generation revoked the right and the desktop withheld execution.
+  No test signer was installed in the user's Environment.
+
+Captured terminal after selecting a discovered contract
 
 ```text
-MNCS 2  ws 1/4  mncs-tui                       17:22:13
-README.md [desktop_core.mncs]
-mncs 0.19;
-module tui.desktop_core;
+MNCS 2  ws 2/4  mncs-debug                                              17:43:59
+README.md [project.json]
+profile(2) > ws 2 > group 0 > doc 203 | split 30%
+owner mncs-debug | capability debugger | sources 201,203,0,0,0,0,0,0
 ```
-
-Live observations included a successful native verification, active
-Environment claims, and Collamore02 FRESH AVAILABLE. An isolated 90×28
-tmux test opened a real eight-row shell in the project directory.
 
 | Fedora measurement | Result |
 | --- | ---: |
-| Compile, admission and first frame | 793 ms |
-| Baseline adapter plus VM RSS | 36,388 KiB |
-| First and second open, incremental RSS | +40 and 0 KiB |
-| First workspace switch, incremental RSS | 0 KiB |
-| Load and preview external source | 127 ms |
-| Apply | 41 ms |
-| After closing both views | 36,464 KiB |
-| After 50, 100, 150, 200 further open/close pairs | 36,488 / 36,500 / 36,500 / 36,504 KiB |
-| Idle ticks over three seconds, piped transport | 0 |
-| Peak cgroup memory including children | 63,737,856 bytes |
+| Startup and first frame | 1.88 s |
+| Baseline VM, supervisor, codec and adapter RSS | 45,912 KiB |
+| First and second document RSS increments | 180 and 68 KiB |
+| First workspace change | 74 ms, 0 KiB increase |
+| Load, preview and apply | 236 ms plus 126 ms |
+| After closing both documents | 46,164 KiB |
+| After 50, 100, 150 and 200 further open/close pairs | 46,164 KiB each |
+| Average across 400 interactions | 87 ms |
+| CPU ticks during three idle seconds on pipes | 0 |
+| Peak memory of 128 MiB no-swap scope | 91,181,056 bytes |
 
-Measured with a 128 MiB no-swap systemd user scope and temporary state.
-400 interactions averaged 40 ms each. RSS reflects allocator behavior,
-not a guaranteed per-view budget. The VM retains its working set.
-Interactive input waits wake every 350 ms to deliver deferred resize signals.
-No provider refresh runs on those timeouts. No independent subscription
-service is used.
-
-Remaining integration work includes dynamic discovery beyond the bounded
-provider table, full Unicode cell widths (the adapter strips non-ASCII
-provider text), shared live application processes across transports, native
-terminal event I/O, exact Rights evidence for privileged service actions,
-and a graphical renderer. Shell panes are user-triggered and tmux-owned.
-The VM session does not provide interactive host effects. The local adapter
-is still required. Do not treat the bounded stability run as a long soak.
-
----
-
+These are bounded Fedora observations from a temporary session. The allocator
+retained memory after closure. This is not a long soak or a hardware budget
+for a Raspberry Pi. Input waits on an interactive TTY wake every 350 ms to
+deliver deferred resize signals. There is no independent background subscription
+service. Native FD effects, unrestricted application discovery, general
+service mutation, graphical rendering and Pi qualification remain separate
+integration work.
 
 ## Interaction references
 
