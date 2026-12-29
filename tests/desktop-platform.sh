@@ -27,3 +27,11 @@ grep -q 'profile(2).*doc 101' "$tmp/body"
 printf bq | bin/mncs-desktop --temporary --json |
   jq -es 'last | .application.status=="idle" and .authority==null and (.notice|contains("withheld"))' >/dev/null
 echo 'PASS delegated PTY, graphical controls, semantic parity and denied application'
+printf 'n2byq' | bin/mncs-desktop --temporary --json >"$tmp/apps"
+jq -es '.[1].notice=="Selected mncs.tui.launcher" and
+  (.[3].notice|contains("previewing")) and .[4].application.status=="idle"' "$tmp/apps" >/dev/null
+echo 'PASS application selection and preview isolation'
+tail -1 "$tmp/frames" | cut -f4 | grep -q '3/16/398/760/110/'
+printf '2amq' | bin/mncs-desktop --temporary --canvas >"$tmp/menu"
+tail -1 "$tmp/menu" | cut -f4 | grep -q '3/16/508/760/0/'
+echo 'PASS native split and menu overlay geometry'

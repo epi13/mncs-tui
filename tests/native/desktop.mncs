@@ -157,3 +157,18 @@ test application_lifetime() -> (result:TestResult) {
         core.application_event(112,false,true,false,false)==2 &&
         core.application_event(101,false,false,true,false)==3,9123));
 }
+
+test native_scene_partition() -> (result:TestResult) {
+    let s:[Layer;5] = core.scene(800,576,30,true,false);
+    let menu:[Layer;5] = core.scene(800,576,30,true,true);
+    let tiny:[Layer;5] = core.scene(1,2,100,true,false);
+    return from_assertion(equals_bool(true,s[3].h==120 && s[2].h==280 &&
+        s[2].y+s[2].h==s[3].y && s[3].y+s[3].h==s[4].y &&
+        menu[3].h==0 && menu[2].h==400 && tiny[4].y==2 && tiny[2].w==1,9124));
+}
+test occupied_jobs_and_focus() -> (result:TestResult) {
+    let s:Session = core.initial();
+    let t:Session = core.transition(s,98,[0;8]);
+    return from_assertion(equals_bool(true,!t.desk.bad && core.next_job(0,9)==3 &&
+        core.next_job(3,9)==0 && core.next_job(2,0)==2 && core.next_job(0,16)==0,9125));
+}

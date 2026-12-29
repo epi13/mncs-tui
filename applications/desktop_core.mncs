@@ -131,6 +131,7 @@ fn follow(d:Desk, g:Group, pin:u64) -> (result:Desk) {
 }
 fn transition(s:Session, key:u64, ids:[u64;8]) -> (result:Session) {
     let d:Desk = s.desk;
+    if key == 98 || key == 112 || key == 101 || key == 121 || key == 110 { return s; }
     if d.pending == 6 && key == 97 { return Session { ..s, desk:projected(s) }; }
     if d.pending != 0 && key != 97 && key != 99 && key != 105 && key != 109 && (key < 49 || key > 53) { return s; }
     if key == 0 || key == 114 || key == 118 || key == 111 || key == 115 || key == 102 || key == 104 { return s; }
@@ -295,4 +296,36 @@ fn application_event(key:u64, registered:bool, running:bool, finished:bool, allo
     if key == 112 && running { return 2; }
     if key == 101 && finished { return 3; }
     return 0;
+}
+
+// The device supplies its extent. Native scene order is back to front.
+// Stable content slots: background, heading, document, terminal, status.
+record Layer { slot:u64, x:u64, y:u64, w:u64, h:u64, ink:u64, paper:u64 }
+fn scene(width:u64, height:u64, percent:u64, terminal:bool, overlay:bool) -> (result:[Layer;5]) {
+    let w:u64 = select(width > 16384,16384,width);
+    let h:u64 = select(height > 16384,16384,height);
+    let top:u64 = select(h < 100,h,100);
+    let bottom:u64 = select(h-top < 36,h-top,36);
+    let header:u64 = select(h-top-bottom < 40,h-top-bottom,40);
+    let room:u64 = h-top-header-bottom;
+    let share:u64 = select(terminal && !overlay && percent <= 90,percent,0);
+    let foot:u64 = room*share/100;
+    let margin:u64 = select(w < 32,0,16);
+    return [
+        Layer { slot:0,x:0,y:0,w:w,h:h,ink:0,paper:1055011 },
+        Layer { slot:1,x:margin,y:top,w:w-margin*2,h:header,ink:7464397,paper:1583929 },
+        Layer { slot:2,x:margin,y:top+header,w:w-margin*2,h:room-foot,ink:14345967,paper:select(overlay,2110536,1055011) },
+        Layer { slot:3,x:margin,y:h-bottom-foot,w:w-margin*2,h:foot,ink:10345676,paper:726044 },
+        Layer { slot:4,x:0,y:h-bottom,w:w,h:bottom,ink:9886156,paper:1583929 }];
+}
+
+// Iterate occupied job slots deterministically, independent of current focus.
+fn next_job(current:u64, mask:u64) -> (result:u64) {
+    if mask > 15 || current > 3 { return 0; }
+    let bits:[u64;4] = [1,2,4,8];
+    let steps:[u64;4] = [1,2,3,4];
+    iterate i over steps carrying found:u64 = 4 {
+        next found = select(found == 4 && (mask/bits[(current+steps[i])%4])%2 == 1,(current+steps[i])%4,found);
+    }
+    return select(found == 4,current,found);
 }

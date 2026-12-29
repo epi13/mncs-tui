@@ -4,6 +4,12 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$(readlink -f "$0")")/.."
 vm=${MNCS_VM:-../mncs-vm/target/release/mncs-vm}
+packed=0
+if [[ -d artifacts && ! -f applications/desktop_core.mncs ]]; then
+  sha256sum -c --status SHA256SUMS || { echo 'Damaged desktop package' >&2; exit 1; }
+  packed=1
+  vm=${MNCS_VM:-mncs-vm}
+fi
 store=${XDG_STATE_HOME:-$HOME/.local/state}/mncs-tui
 mkdir -p "$store"
 state_file=$store/desktop-v2.json
@@ -42,7 +48,7 @@ catalog() {
     done | LC_ALL=C sort -u
   fi
 }
-defaults=terminal-ui,ui-framework,machine-observation,engine-workloads
+defaults="terminal-ui,ui-framework,machine-observation,engine-workloads"
 contracts=$defaults
 activity=
 mode=
@@ -115,7 +121,10 @@ if ((save)); then
 fi
 work=$(mktemp -d)
 cleanup() {
-  if [[ -n ${app_pid:-} ]]; then stop_child; fi
+  if declare -F stop_child >/dev/null; then
+    local slot
+    for slot in 0 1 2 3; do stop_child "$slot"; done
+  fi
   if [[ -n ${pid:-} ]]; then
     exec 8>&-
     wait "$pid" 2>/dev/null || :
@@ -127,16 +136,57 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-"$vm" compile applications/desktop_core.mncs --output "$work/core.vm" >"$work/build"
+core=$work/core.vm
+if ((packed)); then
+  core=artifacts/core.vm
+  cp artifacts/build.json "$work/build"
+else
+  "$vm" compile applications/desktop_core.mncs --output "$core" >"$work/build"
+fi
 # Consume the verbose execution receipt before Bash's byte-at-a-time
 # pipe reader. Preserve the artifact identity and typed application result.
 coproc ENGINE {
-  { printf '%s\n' "$BASHPID" >"$work/vm.pid"; exec "$vm" serve --artifact "$work/core.vm"; } |
-    jq --unbuffered -c '
-      if .id=="paint" and .ok and .result.execution.status=="returned" then
-        {id,ok,text:(.result.execution.returned[0].sequence.values|map(.integer.value)|implode)}
-      elif .id then del(.result.record.arguments,.result.record.returned)
-      else . end'
+  # Resident codecs avoid starting a JSON compiler for each device packet.
+  jq --unbuffered -Rc '
+    def num: {integer:{type:{bits:64,signed:false},value:tonumber}};
+    def call($id;$fn;$steps;$args):
+      {schema_version:"mncs.vm.session/1",id:$id,request:{schema_version:"0.1",
+       target:{module:"tui.desktop_core",function:$fn},step_budget:$steps,arguments:$args}};
+    split("\t") as $p |
+    if $p[0]=="frame" then
+      call("frame";"interact";100000;[($p[1]|fromjson),($p[2]|num),
+        {sequence:{values:($p[3]|split(" ")|map(num))}},($p[4:8][]|num)])
+    elif $p[0]=="wire" then
+      ($p[2]|@base64d) as $data |
+      call("wire";$p[1];10000;
+        if $p[1]=="anchor" then [($data|num)]
+        elif $p[1]=="key_event" then [{sequence:{values:($data|explode|map(num))}}]
+        else [($data|num),{boolean:{value:($p[3]=="1")}}] end)
+    elif $p[0]=="paint" then
+      call("paint";"paint";500000;[{sequence:{values:($p[1]|@base64d|explode|.[0:1024]|map(num))}},
+        ($p[2]|num),([($p[3]|tonumber)-2,1]|max|num)])
+    else fromjson end' |
+  { printf '%s\n' "$BASHPID" >"$work/vm.pid"; exec "$vm" serve --artifact "$core"; } |
+    jq --unbuffered -rc --argjson json "$json" '
+    def decode:
+      if .record then .record.fields|map({key:.[0],value:(.[1]|decode)})|from_entries
+      elif .sequence then .sequence.values|map(decode)
+      elif .integer then .integer.value else .boolean.value end;
+    del(.result.record.arguments,.result.record.returned) |
+    if .ok and .result.execution.status=="returned" then
+      .result.execution.returned[0] as $v |
+      if .id=="paint" then "paint:"+($v.sequence.values|map(.integer.value)|implode|@base64)
+      elif .id=="wire" then "wire:"+($v|if .sequence then .sequence.values|map(.byte.value)|implode else .integer.value|tostring end)
+      elif .id=="frame" then
+        ($v|decode) as $f |
+        ["frame",($v.record.fields[]|select(.[0]=="state")|.[1]|tojson),
+         ($f | [.visible.active.id,.visible.space,.document,.owner,.layout.documents,.layout.selected,
+       .layout.terminal_rows,.layout.diagnostic,.layout.resources,.visible.active.lower,.visible.menu,
+       .visible.inspect,.state.desk.pending,.state.desk.bad,.request,.can_verify,.can_open,
+       .recovered,.watch_clock,.watch_activity,.width,.body_rows,.state.offset,.state.grouping,
+       .visible.active.split,.visible.active.spaces,.can_shell,.can_fabric,.can_observe,.can_add,.can_cycle,(.group.ids|join(","))]|@tsv),(if $json==1 then tojson else "" end)] | join("\u001e")
+      else . end
+    else . end'
 }
 pid=$ENGINE_PID
 exec 7<&"${ENGINE[0]}" 8>&"${ENGINE[1]}"
@@ -166,27 +216,17 @@ if ((save || observe)); then restore; fi
 # interpretation and terminal control sequences.
 terminal_call() {
   local request
-  request=$(jq -cn --arg function "$1" --arg data "$2" --argjson pointer "$pointer" '
-    def num: {integer:{type:{bits:64,signed:false},value:.}};
-    {schema_version:"mncs.vm.session/1",id:"wire",request:{schema_version:"0.1",
-      target:{module:"tui.desktop_core",function:$function},step_budget:10000,
-      arguments:(if $function=="anchor" then [($data|tonumber|num)]
-                 elif $function=="key_event" then [{sequence:{values:($data|explode|map(num))}}]
-                 else [($data|tonumber|num),{boolean:{value:($pointer==1)}}] end)}}')
+  printf -v request 'wire\t%s\t%s\t%s' "$1" "$(printf %s "$2" | base64 -w0)" "$pointer"
   rpc "$request" || return 1
-  jq -er 'select(.ok and .id=="wire" and .result.execution.status=="returned") |
-    .result.execution.returned[0] | if .sequence then .sequence.values|map(.byte.value)|implode else .integer.value end' <<<"$reply"
+  [[ $reply == wire:* ]] || return 1
+  printf %s "${reply#wire:}"
 }
 paint_frame() {
   local request
-  request=$(jq -cn --arg data "$1" --argjson width "$width" --argjson rows "$rows" '
-    def num: {integer:{type:{bits:64,signed:false},value:.}};
-    {schema_version:"mncs.vm.session/1",id:"paint",request:{schema_version:"0.1",
-      target:{module:"tui.desktop_core",function:"paint"},step_budget:500000,
-      arguments:[{sequence:{values:($data|explode|.[0:1024]|map(num))}},
-        ($width|num),([$rows-2,1]|max|num)]}}')
+  printf -v request 'paint\t%s\t%s\t%s' "$(printf %s "$1" | base64 -w0)" "$width" "$rows"
   rpc "$request" || return 1
-  jq -er 'select(.ok and .id=="paint") | .text' <<<"$reply"
+  [[ $reply == paint:* ]] || return 1
+  printf %s "${reply#paint:}" | base64 -d
 }
 native_request() {
   local function=$1 arguments=$2 request
@@ -242,7 +282,7 @@ discover() {
     repos[i]=${repo:-unavailable}
     paths[$((i*100+1))]=README.md
     case "$i:$repo" in
-      1:mncs-tui) paths[102]=applications/desktop_core.mncs ;;
+      1:mncs-tui) if ((packed)); then paths[102]=.mncs/project.json; else paths[102]=applications/desktop_core.mncs; fi ;;
       2:mncs-ui) paths[202]=src/ui/node.mncs ;;
       4:*) paths[404]=.mncs/project-state.json ;;
       *) paths[$((i*100+3))]=.mncs/project.json ;;
@@ -263,12 +303,16 @@ receipt='No verification this session'
 # All optional operations are rechecked for the exact live target. The
 # operator-configured Environment provider owns signature and revision checks.
 authorized() {
-  local verb target response extra=()
+  local verb target response claim extra=()
   [[ $tools == 1 && $observe == 0 && $session == ses_* && ${caps[owner]} != offline ]] || return 1
   case "$1" in
     98) verb=execute; target=$(realpath -e -- "$descriptor") || return 1
-      [[ -n ${MNCS_DESKTOP_CLAIM:-} ]] || return 1
-      extra=(--claim-id "$MNCS_DESKTOP_CLAIM") ;;
+      claim=${MNCS_DESKTOP_CLAIM:-}
+      if [[ -n ${MNCS_DESKTOP_CLAIMS:-} ]]; then
+        claim=$(jq -er --arg target "$target" '.[$target]|select(type=="string" and length>0)' <<<"$MNCS_DESKTOP_CLAIMS") || return 1
+      fi
+      [[ -n $claim ]] || return 1
+      extra=(--claim-id "$claim") ;;
     118) [[ ${repos[owner]} == mncs-tui ]] || return 1; verb=verify; target=mncs-tui ;;
     115) verb=execute; target=$(realpath -- "../${repos[owner]}") ;;
     111) verb="read"; target=$(realpath -e -- "$file") || return 1 ;;
@@ -303,34 +347,17 @@ if ((tools && !observe)) && [[ $session == ses_* ]]; then
 fi
 frame() {
   local request
-  request=$(jq -cn --argjson s "$state" --arg ids "${ids[*]}" --argjson key "$1" --argjson rows "$rows" --argjson cols "$cols" --argjson failed "$failed" --argjson grants "$grants" '
-    def num: {integer:{type:{bits:64,signed:false},value:.}};
-    {schema_version:"mncs.vm.session/1",id:"frame",request:{schema_version:"0.1",
-      target:{module:"tui.desktop_core",function:"interact"},step_budget:100000,
-      arguments:[$s,($key|num),{sequence:{values:($ids|split(" ")|map(tonumber|num))}},
-      ($rows|num),($cols|num),($failed|num),($grants|num)]}}')
+  printf -v request 'frame\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$state" "$1" "${ids[*]}" "$rows" "$cols" "$failed" "$grants"
   rpc "$request" || return 1
-  projection=$(jq -er '
-    def decode:
-      if .record then .record.fields|map({key:.[0],value:(.[1]|decode)})|from_entries
-      elif .sequence then .sequence.values|map(decode)
-      elif .integer then .integer.value else .boolean.value end;
-    if .ok and .id=="frame" and .result.execution.status=="returned" then
-      .result.execution.returned[0] as $v | ($v|decode) as $f |
-      ($v.record.fields[]|select(.[0]=="state")|.[1]|tojson),
-      ($f | [.visible.active.id,.visible.space,.document,.owner,.layout.documents,.layout.selected,
-       .layout.terminal_rows,.layout.diagnostic,.layout.resources,.visible.active.lower,.visible.menu,
-       .visible.inspect,.state.desk.pending,.state.desk.bad,.request,.can_verify,.can_open,
-       .recovered,.watch_clock,.watch_activity,.width,.body_rows,.state.offset,.state.grouping,
-       .visible.active.split,.visible.active.spaces,.can_shell,.can_fabric,.can_observe,.can_add,.can_cycle,(.group.ids|join(","))]|@tsv)
-    else error(.reason // .result.execution.failure_reason // "VM refused frame") end' <<<"$reply") || return 1
-  state=${projection%%$'\n'*}
-  read -r profile space doc owner count selected shellrows diagnostic monitor lower menu inspect pending bad action verify open recovered clock activity width body offset grouping split spaces can_shell can_fabric can_observe can_add can_cycle group <<<"${projection#*$'\n'}"
+  [[ $reply == frame$'\036'* ]] || return 1
+  IFS=$'\036' read -r _ state projection reply <<<"$reply"
+  read -r profile space doc owner count selected shellrows diagnostic monitor lower menu inspect pending bad action verify open recovered clock activity width body offset grouping split spaces can_shell can_fabric can_observe can_add can_cycle group <<<"$projection"
 }
 load_composition() {
-  local words request proposed
+  local words request proposed mode=--compile
+  if [[ $composition == *.vm ]]; then mode=--artifact; fi
   [[ -f $composition && ! -L $composition && $(stat -c %s "$composition") -le 65536 ]] || return 1
-  words=$(timeout -k 1 5 "$vm" run --compile "$composition" --callable desktop.preference::compose 2>"$work/config-error" |
+  words=$(timeout -k 1 5 "$vm" run "$mode" "$composition" --callable desktop.preference::compose 2>"$work/config-error" |
     jq -ce 'select(.outcome.kind=="completed" and .record.admitted_capabilities==[]) |
       .record.returned[0].Sequence.elements |
       select(length==7 and all(.[];.Integer.bits==64 and .Integer.signed==false and .Integer.value>=0 and .Integer.value<=1000)) |
@@ -384,57 +411,95 @@ effects() {
 }
 # Only trusted labels and sanitized printable provider text reach the terminal.
 clean() { LC_ALL=C tr -cd ' -~\n'; }
-app_pid='' app_name='' app_status=idle registered=false
+# One child per originating provider. Session focus and job selection are independent.
+declare -a child_pid=() child_name=() child_status=() app_choice=()
+job_slot=0
+app_name='' app_status=idle registered=false
 stop_child() {
-  if [[ -n $app_pid ]]; then
-    if jobs -pr | grep -Fxq "$app_pid"; then kill -TERM "$app_pid" 2>/dev/null || :; fi
-    wait "$app_pid" 2>/dev/null || :
-    app_pid=''
+  local slot=$1 pid_to_stop=${child_pid[$1]:-}
+  if [[ -n $pid_to_stop ]]; then
+    if jobs -pr | grep -Fxq "$pid_to_stop"; then kill -TERM "$pid_to_stop" 2>/dev/null || :; fi
+    wait "$pid_to_stop" 2>/dev/null || :
+    child_pid[slot]=''
+    child_status[slot]=cancelled
   fi
 }
-resolve_app() {
-  local base="../${repos[owner]}/applications"
-  descriptor="$base/$application.json"
-  registered=false
-  [[ ${caps[owner]} != offline && ! -L $base && -f $descriptor && ! -L $descriptor ]] || return 0
-  [[ $(stat -c %s "$descriptor") -le 16384 ]] || return 0
-  if identity=$(jq -ser 'select(length==1)|.[0]|
+read_descriptor() {
+  local base=$1 path=$2 source
+  [[ -f $path && ! -L $path && $(stat -c %s "$path") -le 16384 ]] || return 1
+  local fields
+  fields=$(jq -ser 'select(length==1)|.[0]|
     select(.schema_version=="mncs.native-application/1" and .profile=="0.19" and
       .required_capabilities==[] and .environment_keys==[] and
       (.source|test("^[a-zA-Z0-9_-]+[.]mncs$")) and
-      (.libraries|all(.=="." or .=="../../mncs-stdlib/library"))) |
-      .application_identity|select(test("^[a-zA-Z0-9._-]{1,120}$"))' "$descriptor" 2>/dev/null); then
+      (.libraries|type=="array" and all(.=="." or .=="../../mncs-stdlib/library")) and
+      (.application_identity|test("^[a-zA-Z0-9._-]{1,120}$"))) |
+      [.application_identity,.source]|@tsv' "$path" 2>/dev/null) || return 1
+  read -r identity source <<<"$fields"
+  [[ -f $base/$source && ! -L $base/$source ]]
+}
+resolve_app() {
+  local base="../${repos[owner]}/applications" candidate first='' following=false
+  registered=false
+  [[ ${caps[owner]} != offline && -d $base && ! -L $base ]] || return 0
+  descriptor="$base/${app_choice[owner]:-$application}.json"
+  if ((key == 110)); then
+    while IFS= read -r -d '' candidate; do
+      [[ ${candidate##*/} =~ ^[a-zA-Z0-9_-]{1,64}\.json$ ]] || continue
+      read_descriptor "$base" "$candidate" || continue
+      if [[ -z $first ]]; then first=$candidate; fi
+      if [[ $following == true ]]; then first=$candidate; break; fi
+      if [[ $candidate == "$descriptor" ]]; then following=true; fi
+    done < <(find "$base" -maxdepth 1 -type f -name '*.json' -print0 | head -z -n 64 | LC_ALL=C sort -z)
+    if [[ -z $first ]]; then notice='No compatible application'; return; fi
+    descriptor=$first
+    candidate=${first##*/}
+    app_choice[owner]=${candidate%.json}
+  fi
+  if read_descriptor "$base" "$descriptor"; then
     registered=true
+    if ((key == 110)); then notice="Selected $identity"; fi
   fi
 }
 lifecycle() {
-  local running=false finished=false allowed=false event rc=0
+  local running=false finished=false allowed=false event rc slot mask=0 target_slot=$job_slot
   resolve_app
-  if [[ -n $app_pid ]] && ! jobs -pr | grep -Fxq "$app_pid"; then
-    wait "$app_pid" || rc=$?
-    app_pid=''
-    app_status="exit $rc"
-  fi
-  if [[ -n $app_pid ]]; then running=true; elif [[ -n $app_name ]]; then finished=true; fi
-  case $key in
-    98)
-      if [[ $registered == true && $running == false ]]; then
+  for slot in 0 1 2 3; do
+    if [[ -n ${child_pid[slot]:-} ]] && ! jobs -pr | grep -Fxq "${child_pid[slot]}"; then
+      rc=0
+      wait "${child_pid[slot]}" || rc=$?
+      child_pid[slot]=''
+      child_status[slot]="exit $rc"
+    fi
+    if [[ -n ${child_name[slot]:-} ]]; then mask=$((mask | 1<<slot)); fi
+  done
+  if ((key == 121)); then job_slot=$(native_request next_job "[$job_slot,$mask]"); fi
+  if ((key == 98)); then target_slot=$((owner-1)); fi
+  if [[ -n ${child_pid[target_slot]:-} ]]; then running=true
+  elif [[ -n ${child_name[target_slot]:-} ]]; then finished=true; fi
+  if ((key == 98 || key == 112 || key == 101)); then
+    if ((key == 98)); then
+      if [[ $registered == true && $running == false && $pending == 0 && $recovered == false ]]; then
         if authorized 98; then allowed=true; else notice='Application withheld: missing or denied authority'; fi
-      else notice='Application unavailable or already running'; fi ;;
-    112|101) ;;
-    *) return 0 ;;
-  esac
-  event=$(native_request application_event "[$key,$registered,$running,$finished,$allowed]")
-  case $event in
-    1)
-      app_name="${repos[owner]} / $identity / doc $doc"
-      app_status=running
-      (ulimit -c 0; exec timeout -k 2 60 mncs-gen10 run-app "$descriptor" --cache-dir "$work/application-cache" --step-budget 100000 -- "${caps[owner]}") </dev/null 7<&- 8>&- 9>&- > >(head -c 65536 >"$work/result") 2>&1 &
-      app_pid=$!
-      notice="Started $app_name" ;;
-    2) stop_child; app_status=cancelled; notice="Cancelled $app_name" ;;
-    3) notice="$app_name $app_status $(head -c 480 "$work/result" | clean)" ;;
-  esac
+      else notice='Application unavailable, previewing or already running'; fi
+    fi
+    event=$(native_request application_event "[$key,$registered,$running,$finished,$allowed]")
+    case $event in
+      1)
+        job_slot=$target_slot
+        child_name[job_slot]="${repos[owner]} / $identity / doc $doc"
+        child_status[job_slot]=running
+        (ulimit -c 0; exec timeout -k 2 60 mncs-gen10 run-app "$descriptor" \
+          --cache-dir "$work/cache-$job_slot" --step-budget 100000 -- "${caps[owner]}") \
+          </dev/null 3<&- 4<&- 5<&- 6<&- 7<&- 8>&- 9>&- > >(head -c 65536 >"$work/result-$job_slot") 2>&1 &
+        child_pid[job_slot]=$!
+        notice="Started ${child_name[job_slot]}" ;;
+      2) stop_child "$job_slot"; notice="Cancelled ${child_name[job_slot]}" ;;
+      3) notice="${child_name[job_slot]} ${child_status[job_slot]} $(head -c 480 "$work/result-$job_slot" | clean)" ;;
+    esac
+  fi
+  app_name=${child_name[job_slot]:-}
+  app_status=${child_status[job_slot]:-idle}
 }
 sample_status() {
   local status=""
@@ -466,8 +531,9 @@ draw() {
   if [[ $recovered == true ]]; then echo 'Invalid session. Defaults restored.'; fi
   if [[ -n $notice ]]; then printf '%s\n' "$notice"; fi
   if [[ $diagnostic == true ]]; then printf 'Failure | %s\n' "$receipt"; fi
-  if [[ -n $app_name ]]; then printf 'App %s | %s | p cancel, e result\n' "$app_name" "$app_status"; fi
+  if [[ -n $app_name ]]; then printf 'App %s | %s | y next job, p cancel, e result\n' "$app_name" "$app_status"; fi
   if [[ $menu == true ]]; then
+    echo 'n next application'
     if [[ $registered == true ]]; then echo "b run $identity (requires execute)"; fi
     echo '1 minimal  2 dev  3 ops  4 small  5 custom'
     echo 'a apply  c cancel  u undo  +/- split  g group  w workspace'
@@ -499,12 +565,12 @@ draw() {
       LC_ALL=C sed -n "$((offset+1)),$((offset+body))p;$((offset+body))q" "$file"
     else echo 'Provider disconnected. Press r.'; fi
   fi
-  if ((shellrows)); then
+  if ((shellrows && !canvas)); then
     printf 'Shell %s rows | ' "$shellrows"
     git -C "../${repos[owner]}" status -sb -uno 2>/dev/null | sed -n '1,2p' | clean || echo 'offline'
   fi
 }
-canvas_rows=24 canvas_cols=80
+canvas_rows=24 canvas_cols=80 pixels_x=792 pixels_y=544
 key=0
 resize=0
 trap 'resize=1' WINCH
@@ -555,7 +621,16 @@ present() {
     if [[ $lower == false ]]; then status_bar=""; fi
     controls=$(native_request toolbar "[$profile,$menu]" | jq -er '
       map(.record.fields|map({key:.[0],value:(.[1]|if .integer then .integer.value else .boolean.value end)})|from_entries|[.x,.y,.width,.height,.key,.active]|join("/"))|join(",")')
-    printf '%s\t%s\t%s\n' "$controls" "$(printf %s "$output" | base64 -w0)" "$(printf %s "$status_bar" | base64 -w0)"
+    local terminal=false terminal_text='' layers
+    if ((shellrows)); then
+      terminal=true
+      terminal_text=$(git -C "../${repos[owner]}" status -sb -uno 2>/dev/null | head -c 512 | clean || echo 'offline')
+    fi
+    layers=$(native_request scene "[$pixels_x,$pixels_y,$split,$terminal,$menu]" | jq -er '
+      map(.record.fields|map({key:.[0],value:.[1].integer.value})|from_entries|
+      [.slot,.x,.y,.w,.h,.ink,.paper]|join("/"))|join(",")')
+    printf '%s\t%s\t%s\t%s\t%s\n' "$controls" "$(printf %s "$output" | base64 -w0)" \
+      "$(printf %s "$status_bar" | base64 -w0)" "$layers" "$(printf %s "$terminal_text" | base64 -w0)"
     notice=''
     return
   fi
@@ -586,7 +661,8 @@ while :; do
   if ((canvas)) && [[ $input == @ ]]; then
     IFS= read -r -n 12 size || break
     [[ $size =~ ^([1-9][0-9]{1,4})x([1-9][0-9]{1,4})$ ]] || exit 2
-    canvas_cols=$(( (BASH_REMATCH[1]-40)/9 ))
+    pixels_x=${BASH_REMATCH[1]} pixels_y=${BASH_REMATCH[2]}
+    canvas_cols=$(( (pixels_x-52)/9 ))
     canvas_rows=$(( (BASH_REMATCH[2]-160)/18+2 ))
     if ((canvas_rows<3)); then canvas_rows=3; fi
     if ((canvas_cols<8)); then canvas_cols=8; fi

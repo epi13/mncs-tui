@@ -17,8 +17,21 @@ proc receive {} {
         if {[eof $channel]} {exit}
         return
     }
-    lassign [split $line "\t"] controls content status
+    lassign [split $line "\t"] controls content status layers terminal
     .c delete all
+    set lines [split [encoding convertfrom utf-8 [binary decode base64 $content]] "\n"]
+    set slots [list "" [lindex $lines 0] [join [lrange $lines 1 end] "\n"] \
+        [binary decode base64 $terminal] "[binary decode base64 $status]    Right-click for menu    q to exit"]
+    foreach item [split $layers ,] {
+        lassign [split $item /] slot x y w h ink paper
+        if {$h == 0 || $w == 0} continue
+        .c create rectangle $x $y [expr {$x+$w}] [expr {$y+$h}] -fill [format "#%06x" $paper] -outline {}
+        set font [expr {$slot == 1 ? "Monospace 11 bold" : "Monospace 10"}]
+        set limit [expr {($h-10)/[font metrics $font -linespace]}]
+        if {$limit < 1} continue
+        set text [join [lrange [split [lindex $slots $slot] "\n"] 0 [expr {$limit-1}]] "\n"]
+        .c create text [expr {$x+9}] [expr {$y+6}] -anchor nw -text $text -font $font -fill [format "#%06x" $ink]
+    }
     foreach item [split $controls ,] {
         lassign [split $item /] x y w h code active
         set color [expr {$active ? "#126c68" : "#243547"}]
@@ -26,12 +39,7 @@ proc receive {} {
         .c create text [expr {$x+$w/2}] [expr {$y+$h/2}] -text [dict get $labels $code] -font {Sans 10 bold} -fill #f4f8fc -tags k$code
         .c bind k$code <Button-1> [list send [format %c $code]]
     }
-    set lines [split [encoding convertfrom utf-8 [binary decode base64 $content]] "\n"]
-    .c create text 20 113 -anchor nw -text [lindex $lines 0] -font {Monospace 11 bold} -fill #71e5cd
-    .c create text 20 148 -anchor nw -text [join [lrange $lines 1 end] "\n"] -font {Monospace 10} -fill #dae6ef
-    set y [expr {[winfo height .c]-36}]
-    .c create rectangle 0 $y [winfo width .c] [expr {$y+36}] -fill #182b39 -outline {}
-    .c create text 20 [expr {$y+18}] -anchor w -fill #96d9cc -font {Monospace 10} -text "[binary decode base64 $status]    Right-click for menu    q to exit"
+
 }
 proc resize {} {
     send "@[winfo width .c]x[winfo height .c]\n"

@@ -220,7 +220,7 @@ retained memory after closure. This is not a long soak or a hardware budget
 for a Raspberry Pi. Input waits on an interactive TTY wake every 350 ms to
 deliver deferred resize signals. There is no independent background subscription
 service. Native FD effects, unrestricted application discovery, general
-service mutation and standalone Pi image packaging remain separate
+service mutation and bootable Pi image packaging remain separate
 integration work.
 
 ## Interaction references
@@ -266,19 +266,25 @@ Press b to request execution, switch workspaces with w and press e to
 inspect the original activity's output. Press p to cancel the desktop's
 own outstanding job. Refresh with r to poll completion. No background
 polling is needed. Closing the writer stops its child. Detaching from the
-named session keeps the writer alive. One job and one transient result
-are retained per resident writer. Execution uses a 100000 step budget, a
+named session keeps the writer alive. Each of four provider slots retains one job or result. Press n to cycle
+compatible applications in the focused repository (at most 64 descriptor
+candidates). Press y to select the next occupied job independently of
+workspace focus. A launch replaces only its own completed slot. The
+desktop refuses launches during configuration preview. Execution uses a 100000 step budget, a
 60 second timeout and a bounded local output file. The application label,
 origin document and status also accompany machine frames.
 
 The b action requires --tools, a live Environment session, a matching
 consumer and signed relations for execute on the absolute descriptor with
-a matching worktree claim selected by MNCS_DESKTOP_CLAIM. Discovery conveys no grant. The
+a matching worktree claim selected by MNCS_DESKTOP_CLAIM. For multiple
+providers set MNCS_DESKTOP_CLAIMS to a JSON object mapping absolute
+descriptor paths to live claim IDs. A missing entry fails closed.
+Discovery conveys no grant. The
 runner supplies no process, filesystem or time grants. As with the other
 local tools, use a trusted checkout. This adapter does not sandbox the
 compiler or defend against concurrent replacement of checkout files.
 
-## Physical qualification on 2026-12-28
+## Remote VM qualification on 2026-12-28
 
 A Raspberry Pi Zero 2 W Rev 1.0 running 64-bit Debian served the compiled
 core using the Alpine ARM64 musl VM under a 128 MiB address space limit.
@@ -313,3 +319,65 @@ exit 0 after a workspace change and retained its originating provider.
 A second launch was cancelled. The next signed generation failed the
 right and the desktop withheld execution. These ephemeral test keys grant
 no access to a normal checkout.
+
+## Standalone operation
+
+Run `bin/mncs-desktop-pack /tmp/desktop-tree` with a new destination.
+This creates a source-free application tree with the admitted core,
+five compiled preference expressions, local registration, guide and
+device adapters. Supply the matching VM on PATH or via MNCS_VM. On a
+Linux workstation with the dependencies listed above, use
+
+```bash
+cd /tmp/desktop-tree/mncs-tui
+MNCS_DESKTOP_COMPOSITION="$PWD/artifacts/constrained.vm" bin/mncs-desktop
+```
+
+Press l then a. The same procedure accepts development, minimal, operations
+and corner artifacts. SHA256SUMS detects damaged files and the VM handshake
+checks artifact identity. Use a trusted transfer channel. Checksums do not
+authenticate a publisher. The package starts without a source checkout,
+Environment, a model, network or compiler. The two local tabs are the
+guide and the packaged contract. External repositories remain offline
+until present. Optional application execution still needs the registered
+application sources, Gen-10 runner and signed live authority.
+
+The supplied ARM64 Debian 12 archive also carries a private musl VM,
+Debian jq and its shared libraries. Extract it under a user-writable
+directory and run `./start` inside the extracted folder. Use
+`PROFILE=development ./start` then l and a to change the preference.
+The state directory resides beside start. Use --temporary for an isolated
+preview. No root access or service installation is required.
+
+## Native composition and device evidence
+
+The native scene function returns five ordered layers with content slots,
+bounds, ink and paper. The terminal region follows the same split as the
+text projection. The menu takes the full document region while visible.
+Tk rasterizes these records and forwards input. The terminal area in this
+graphical projection shows repository status, not a shell emulator.
+Native terminal_descriptor delegates a duplex device. Linux still owns
+read, write and resize system calls. Environment pressure
+`prs_d8116e7cae424b50` records the unresolved fd_read probe (MNE131),
+required stream capability and removal test for this adapter.
+
+On 2026-12-28 the physical Zero 2 W ran all session processes locally
+under Debian 12 ARM64. A delayed session started after SSH disconnected,
+processed 2atiq, selected document 102 and exited 0. A separate on-device
+PTY accepted the same keys on duplex descriptor 5 with stdin and stdout
+redirected. The compiled constrained preference survived restart. Under a
+128 MiB per-process virtual address limit a four-frame 24aq run including
+startup took 19.447 seconds before resident JSON codecs and 5.351 seconds
+after. Single runs depend on load. The limit does not measure aggregate
+system memory.
+
+The VM artifact identity is
+`sha256:85f0fc8479774bc9bb6cc93eaaf0bc72ed4bde0d5c5cf0a6b0628a1465434ade`.
+All 25 native tests passed on Fedora and collamore02-windows (EXECUTED,
+exit 0, receipt `bb1915108c188da265acd0ed52d3c14fdb936cd6fa2f25dca9364b5af27dc19a`).
+Run tests/desktop-pack.sh, tests/desktop-platform.sh, tests/desktop-session.sh
+and tests/desktop-continuity.sh for the Linux checks. A temporary signed
+two-checkout fixture launched the TUI and Debug descriptors, cycled the
+job selection, received terminal-ui and debugger with exit 0, then refused
+the next launch on revoked evidence. The fixture does not authorize other
+checkouts. The graphical pointer run reached Debug document 201.
