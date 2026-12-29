@@ -8,15 +8,14 @@ scratch=$(mktemp -d "$out/.build.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 case ${1:-all} in all|--pixels|--terminal) ;; *) exit 2 ;; esac
 if [[ ${1:-all} != --terminal ]]; then
-  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../mncs-compiler/tools python3 - "$scratch" <<'PY'
-import sys,json
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=devices:../mncs-compiler/tools python3 - "$scratch" <<'PY'
+import sys
 from pathlib import Path
-import gen9, mncs_c11_backend as c11
+from emit import compile_entry
 path=Path('applications/raster.mncs')
 target='mncs:0.2:function:tui.raster::pixel'
 out=Path(sys.argv[1])
-gen9.build([('raster.mncs',path.read_bytes())],target,gen9.GEN10_SEED,Path('../mncs-vm/target/release/mncs-vm').resolve(),out/'render.json')
-emitter=c11.C11Emitter(c11.decode_dag_ssa_module(json.loads((out/'render.json').read_bytes())))
+emitter=compile_entry("raster.mncs",path.read_bytes(),target,out/"render.json")
 (out/'render.c').write_text(emitter.emit_embedded_entry(target,require_arena_free=True))
 # Import one local system font as a fixed 2-bit device atlas.
 from PIL import ImageFont
@@ -37,20 +36,18 @@ PY
   mv "$scratch"/{render.c,render.json,atlas,pixels,screen} "$out/"
 fi
 if [[ ${1:-all} != --pixels ]]; then
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../mncs-compiler/tools python3 - "$scratch" <<'PY'
-import sys,json
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=devices:../mncs-compiler/tools python3 - "$scratch" <<'PY'
+import sys
 from pathlib import Path
-import gen9, mncs_c11_backend as c11
+from emit import compile_entry
 import subprocess
-source=subprocess.check_output(['git','-C','../mncs-vm','show',
-    'f707b0853752e66c3020973c591611eb79584f71:src/vm/descriptor.mncs'])
+source=Path("devices/descriptor.mncs").read_bytes()
 target='mncs:0.2:function:mncs.vm.descriptor.v1::authorize'
 out=Path(sys.argv[1])
-gen9.build([('descriptor.mncs',source)],target,gen9.GEN10_SEED,Path('../mncs-vm/target/release/mncs-vm').resolve(),out/'descriptor.json')
-emitter=c11.C11Emitter(c11.decode_dag_ssa_module(json.loads((out/'descriptor.json').read_bytes())))
+emitter=compile_entry("descriptor.mncs",source,target,out/"descriptor.json")
 (out/'descriptor.c').write_text(emitter.emit_embedded_entry(target,require_arena_free=True))
 PY
-  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=../mncs-compiler/tools python3 devices/compile.py "$scratch"
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=devices:../mncs-compiler/tools python3 devices/compile.py "$scratch"
   cp devices/{gate.c,driver.h} "$scratch/"
   for entry in $(jq -r 'keys[]' "$scratch/schema.json") gate; do
     cc -fPIC -std=c11 -O2 -c "$scratch/$entry.c" -o "$scratch/$entry.o"

@@ -1,0 +1,32 @@
+{
+  "name": "tui-terminal",
+  "working_checkout": "current",
+  "intent": {
+    "goal": "Run the local native launcher and managed terminal",
+    "repositories": [
+      "mncs-tui"
+    ],
+    "forbidden_actions": [
+      "delete"
+    ],
+    "protected_repositories": []
+  },
+  "workspace_scope": {
+    "repositories": [
+      "mncs-tui"
+    ],
+    "kind": "workspace"
+  },
+  "verification": {
+    "enabled": false
+  },
+  "actions": {
+    "enabled": false
+  },
+  "diagnostics": {
+    "enabled": false
+  },
+  "family": {
+    "enabled": false
+  }
+}

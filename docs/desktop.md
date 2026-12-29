@@ -14,9 +14,9 @@ and direct terminal share the same compiled functions. No interpreter
 or compatibility VM library is shipped. Earlier measurements below
 describe the builds identified in their respective sections.
 
-Build with the sibling compiler tools and VM release dependencies,
+Build with the sibling compiler tools and authenticated Gen-10 stage 3,
 a C compiler, Rust with cached libc 0.2.192 and serde_json 1.0.157, Python with Pillow, fontconfig and SDL2 headers.
-The compiler uses the VM verifier at build time. Evaluating a new
+The native build checks the fixed-point receipt, pinned compiler digest, requested callable and C11 lowering directly. It produces no VM admission receipt. Evaluating a new
 MNCS preference also requires bubblewrap on the build host. The
 package carries seven values per profile and validates proposals in
 the native reducer. The source digest binds the desktop identity.
@@ -581,7 +581,7 @@ is bundled. An observed preflight still requires a new check at attach.
 
 ## Historical ARM64 compatibility build
 
-The device build reads the canonical descriptor source from the adjacent
+The historical device build read the canonical descriptor source from the adjacent
 VM Git object f707b0853752e66c3020973c591611eb79584f71. Gen-10 emits
 the embedded C11 gate, linked with the device on both CPUs. A fresh clone
 must include this object. The session ABI uses the existing compatibility
@@ -621,3 +621,30 @@ The operator-approved trust domain has separate root-owned evidence
 and replica keys on one Pi. This provides no independent host redundancy.
 No live service consumes this domain. No application grant was issued.
 The positive signature and revocation tests used an isolated test provider.
+
+## Reproduce the Linux builds
+
+The pinned policy in devices/descriptor.mncs is a byte-for-byte export of
+src/vm/descriptor.mncs from mncs-vm f707b0853752e66c3020973c591611eb79584f71.
+Review policy changes in the owning repository and update the export and
+SHA-256 pin together. No VM checkout or executable is needed to build
+the desktop, render pixels or compile profiles. The compiler tooling still
+encodes its intermediate representation in the canonical artifact format.
+Run tests/desktop-native-build.sh after bin/mncs-build-devices.
+
+For ARM64 musl, first build the host tools and atlas. Run
+`devices/alpine.sh SYSROOT EMPTY_SCRATCH NEW_PACKAGE` with an Alpine
+aarch64 sysroot, an empty Environment scratch allocation and a new
+destination. This uses clang, lld, rust-src, Cargo build-std, musl-dev,
+libgcc, SDL2 development headers and Linux headers. Use a matching
+Alpine root with Bash, jq, GNU coreutils, util-linux, procps-ng, gawk,
+sed, Git and SDL2 compatibility libraries. From the extracted tree run
+`mncs-tui/bin/mncs-desktop --vm-tty=5 5<>/dev/tty` or
+`mncs-tui/bin/mncs-desktop --graphics`.
+
+The optional Fedora user timer mncs-terminal-evidence.timer refreshes
+public reports from the Pi every ten minutes while the user manager
+runs. The checkpoint and pinned keys survive refreshes. It accepts no
+grant request. An expired epoch can only advance to a denial, and a
+failed refresh leaves the provider subject to its normal freshness limit.
+A new application, revision or session needs its own operator decision.

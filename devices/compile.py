@@ -5,12 +5,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import gen9
-import mncs_c11_backend as c11
+from emit import compile_entry
 
 out = Path(sys.argv[1])
 src = Path("applications/desktop_core.mncs").read_bytes()
-vm = Path("../mncs-vm/target/release/mncs-vm").resolve()
 schema = {}
 
 
@@ -18,10 +16,7 @@ def preference(source):
     # Only a pure zero-input entry, with exactly seven unsigned outputs.
     target = "mncs:0.2:function:desktop.preference::compose"
     path = out / "preference.json"
-    gen9.build(
-        [("desktop.mncs", Path(source).read_bytes())], target, gen9.GEN10_SEED, vm, path
-    )
-    emitter = c11.C11Emitter(c11.decode_dag_ssa_module(json.loads(path.read_bytes())))
+    emitter = compile_entry("desktop.mncs", Path(source).read_bytes(), target, path)
     entry = emitter.fn_by_id[target]
     if entry["inputs"] or len(entry["outputs"]) != 1:
         raise ValueError("preference signature")
@@ -71,12 +66,24 @@ def preference(source):
 if len(sys.argv) == 3:
     preference(sys.argv[2])
     sys.exit(0)
-names = ["initial", "interact", "propose", "key_event", "terminal_bytes", "anchor", "paint", "terminal_descriptor", "toolbar", "scene", "application_event", "next_job"]
+names = [
+    "initial",
+    "interact",
+    "propose",
+    "key_event",
+    "terminal_bytes",
+    "anchor",
+    "paint",
+    "terminal_descriptor",
+    "toolbar",
+    "scene",
+    "application_event",
+    "next_job",
+]
 for name in names:
     target = "mncs:0.2:function:tui.desktop_core::" + name
     path = out / (name + ".json")
-    gen9.build([("desktop_core.mncs", src)], target, gen9.GEN10_SEED, vm, path)
-    e = c11.C11Emitter(c11.decode_dag_ssa_module(json.loads(path.read_bytes())))
+    e = compile_entry("desktop_core.mncs", src, target, path)
     code = e.emit_runtime_binary(target, strict_input=True)
     entry = e.fn_by_id[target]
 
