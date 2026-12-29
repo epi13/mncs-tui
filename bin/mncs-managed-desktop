@@ -19,6 +19,8 @@ export PYTHONDONTWRITEBYTECODE=1
 unset MNCS_DESKTOP_CLAIMS
 [[ $(git rev-parse HEAD) == "$MNCS_DESKTOP_REVISION" && -z $(git status --porcelain) ]] || { echo 'The approved checkout changed.' >&2; exit 1; }
 umask 077
+export MNCS_ORIGINAL_ENV
+MNCS_ORIGINAL_ENV=$(readlink -f "$(command -v mncs-env)")
 if [[ ${1:-} == --renew-lease ]]; then
   PYTHONPATH=$(dirname "$(dirname "$MNCS_ORIGINAL_ENV")") python3 "$base/lease.py"
   exit
@@ -28,8 +30,6 @@ if [[ ${1:-} == --check-evidence ]]; then
   exit
 fi
 run=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/mncs-auth.XXXXXXXX")
-export MNCS_ORIGINAL_ENV
-MNCS_ORIGINAL_ENV=$(readlink -f "$(command -v mncs-env)")
 install -m700 "$base/mncs-env" "$run/mncs-env"
 PYTHONPATH=$(dirname "$(dirname "$MNCS_ORIGINAL_ENV")") python3 "$base/resident.py" "$run" &
 worker=$!
