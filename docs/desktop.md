@@ -648,3 +648,42 @@ runs. The checkpoint and pinned keys survive refreshes. It accepts no
 grant request. An expired epoch can only advance to a denial, and a
 failed refresh leaves the provider subject to its normal freshness limit.
 A new application, revision or session needs its own operator decision.
+
+## Managed desktop and lease maintenance
+
+Use `bin/mncs-managed-desktop` from the granted checkout. The operator
+profile at ~/.config/mncs-terminal-trust/desktop.json contains the schema
+mncs.managed-desktop/1, session, consumer, claim, revision and expires
+(Unix seconds). The provider.json next to it pins the independent
+verification keys and checkpoint. A local profile never constitutes a grant.
+The resident worker opens the verified Environment Store before touching
+the terminal. Each call reloads the session and checks the live claim,
+checkout and provider. Positive decisions are discarded if the Store
+generation changes during verification. Neither approvals nor signatures
+are cached. The private client only routes the exact two execute targets.
+All other operations remain with the installed Environment CLI.
+
+Run with --check for ten terminal preflights and --check-evidence to test
+a damaged signature on a disposable provider copy. The optional operator
+timer runs --renew-lease. It renews only a still-held claim with the same
+session, checkout, branch and pair of paths after both provider checks.
+It uses the Store generation as a fence and never issues or extends a
+signed permission. A released or expired claim needs operator intervention.
+
+## Persistent Pi Zero 2 W
+
+The device scripts in devices/pi use an Alpine aarch64 root under
+/var/lib/mncs-alpine/root on the existing second ext4 partition. The
+initramfs mounts the root and the root-only trust directory separately.
+The desktop runs as UID 1001 with local input and video groups. Its state
+is in /home/workspace/.local/state/mncs-tui. BusyBox init restarts the
+workspace after exit. The operator has key-only SSH access and the
+limited boot and evidence commands configured during installation.
+
+Test the assembled payload with a one-time tryboot before promotion.
+Use `sudo -n /usr/local/sbin/mncs-boot status` to check the display and
+processes. Only accept and promote a verified trial. To return to Debian,
+run `sudo -n /usr/local/sbin/mncs-boot debian` then
+`sudo -n /usr/local/sbin/mncs-boot restart`. Offline, copy mncs5/debian.txt
+over config.txt on the FAT partition. This restores the original boot
+selection. The Debian RGB matrix service is inactive while Alpine runs.

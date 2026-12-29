@@ -1,0 +1,5 @@
+#!/bin/sh
+date +%s >/var/lib/mncs-clock
+sync
+umount /boot 2>/dev/null || :
+mount -o remount,ro /dev/mmcblk0p2 / 2>/dev/null || :

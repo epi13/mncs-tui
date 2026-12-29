@@ -1,0 +1,31 @@
+#!/bin/sh
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+mount -t tmpfs -o mode=0755 tmpfs /run
+mount -t tmpfs -o mode=1777 tmpfs /tmp
+mkdir -p /dev/pts /dev/shm /run/udev /run/sshd /run/avahi-daemon
+mount -t devpts devpts /dev/pts
+ln -sf /proc/self/fd /dev/fd
+hostname mncs-pi
+if [ -s /var/lib/mncs-clock ]; then date -u -s "@$(cat /var/lib/mncs-clock)"; fi
+exec >>/var/log/mncs-boot.log 2>&1
+echo "Starting MNCS"; uname -a
+cat /proc/sys/kernel/random/boot_id
+# Only a trial boot arms the failback. Acceptance requires authenticated SSH.
+if grep -qw mncs_trial /proc/cmdline;then
+  (sleep 240; if [ ! -e /run/mncs-accepted ];then sync; reboot -f; fi) &
+fi
+ip link set lo up
+udevd --daemon
+udevadm trigger --type=subsystems --action=add
+udevadm trigger --type=devices --action=add
+for m in brcmfmac vc4 v3d hid_generic usbhid;do modprobe "$m" || :;done
+udevadm settle --timeout=12
+sleep 2
+cat /sys/class/drm/*HDMI*/status
+grep -E 'Name=|Handlers=' /proc/bus/input/devices
+iw reg set US
+ip link set wlan0 up
+chown avahi:avahi /run/avahi-daemon
+mkdir -p /run/workspace
+chown 1001:1001 /run/workspace
+chmod 700 /run/workspace

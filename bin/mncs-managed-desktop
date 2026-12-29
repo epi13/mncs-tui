@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# The signed provider and exact claim remain authoritative at every effect.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+base=$PWD/devices/authority
+config=$HOME/.config/mncs-terminal-trust
+profile=$config/desktop.json
+case ${1:-} in --renew-lease|--check|--check-evidence|'') ;; *) exit 2 ;; esac
+[[ -f $profile && ! -L $profile && -O $profile ]] || { echo 'Missing operator desktop profile' >&2; exit 1; }
+fields=$(jq -er 'select(.schema=="mncs.managed-desktop/1" and
+ (.session|test("^ses_[a-zA-Z0-9_-]+$")) and (.claim|test("^claim:[a-zA-Z0-9:_-]+$")) and
+ (.consumer|test("^[a-zA-Z0-9._-]+$")) and (.revision|test("^[0-9a-f]{40}$")) and
+ (.expires|type=="number" and floor==. and .>now)) |
+ [.session,.consumer,.claim,.revision,.expires]|@tsv' "$profile")
+read -r MNCS_DESKTOP_SESSION MNCS_DESKTOP_CONSUMER MNCS_TERMINAL_CLAIM MNCS_DESKTOP_REVISION MNCS_DESKTOP_EXPIRES <<<"$fields"
+export MNCS_DESKTOP_SESSION MNCS_DESKTOP_CONSUMER MNCS_TERMINAL_CLAIM MNCS_DESKTOP_REVISION MNCS_DESKTOP_EXPIRES
+export MNCS_DESKTOP_CLAIM=$MNCS_TERMINAL_CLAIM MNCS_RELATIONS_CONFIG=$config/provider.json
+export PYTHONDONTWRITEBYTECODE=1
+unset MNCS_DESKTOP_CLAIMS
+[[ $(git rev-parse HEAD) == "$MNCS_DESKTOP_REVISION" && -z $(git status --porcelain) ]] || { echo 'The approved checkout changed.' >&2; exit 1; }
+umask 077
+if [[ ${1:-} == --renew-lease ]]; then
+  PYTHONPATH=$(dirname "$(dirname "$MNCS_ORIGINAL_ENV")") python3 "$base/lease.py"
+  exit
+fi
+if [[ ${1:-} == --check-evidence ]]; then
+  PYTHONPATH=$(dirname "$(dirname "$MNCS_ORIGINAL_ENV")") python3 "$base/check-evidence.py"
+  exit
+fi
+run=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/mncs-auth.XXXXXXXX")
+export MNCS_ORIGINAL_ENV
+MNCS_ORIGINAL_ENV=$(readlink -f "$(command -v mncs-env)")
+install -m700 "$base/mncs-env" "$run/mncs-env"
+PYTHONPATH=$(dirname "$(dirname "$MNCS_ORIGINAL_ENV")") python3 "$base/resident.py" "$run" &
+worker=$!
+cleanup() {
+  kill "$worker" 2>/dev/null || :
+  wait "$worker" 2>/dev/null || :
+  rm -rf -- "$run"
+}
+trap cleanup EXIT
+for _ in {1..1200};do
+  [[ ! -f $run/ready ]] || break
+  kill -0 "$worker" || exit 1
+  sleep .1
+done
+[[ -f $run/ready ]] || exit 1
+export PATH="$run:$PATH"
+if [[ ${1:-} == --check ]];then
+  for _ in {1..10};do
+    start=$(date +%s%3N)
+    bin/mncs-terminal-request 5 | jq -e '.status=="observed"' >/dev/null
+    echo "verified $(( $(date +%s%3N) - start )) ms"
+  done
+  exit
+fi
+bin/mncs-desktop --tools --application=launcher --rights-tty=5 5<>/dev/tty </dev/null >/dev/null

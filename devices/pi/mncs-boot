@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+case ${1:-} in
+status)
+  uname -r; cat /etc/alpine-release /proc/sys/kernel/random/boot_id
+  ip -br addr show wlan0
+  cat /sys/class/drm/*HDMI*/status
+  pgrep -x screen; pgrep -x terminal
+  stat -c '%s %n' /home/workspace/.local/state/mncs-tui/desktop-v2.json || :
+  exit ;;
+accept)
+  pgrep -x screen >/dev/null; pgrep -x terminal >/dev/null
+  touch /run/mncs-accepted; exit ;;
+default|debian) ;;
+restart) sync; exec /sbin/reboot ;;
+*) exit 2 ;;
+esac
+mount -t vfat -o rw,sync,iocharset=ascii /dev/mmcblk0p1 /boot
+trap 'sync; umount /boot' EXIT
+cd /boot/mncs5
+sha256sum -c --status SHA256SUMS
+if [ "$1" = default ];then
+  grep -qw mncs_trial /proc/cmdline
+  pgrep -x screen >/dev/null
+  pgrep -x terminal >/dev/null
+  cp debian.txt /boot/tryboot.tmp
+  mv /boot/tryboot.tmp /boot/tryboot.txt
+  cp alpine.txt /boot/config.tmp
+else
+  cp debian.txt /boot/config.tmp
+fi
+sync
+mv /boot/config.tmp /boot/config.txt
+sync
+cd /

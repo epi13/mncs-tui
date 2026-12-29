@@ -1,0 +1,63 @@
+#!/bin/bash
+# Run once on the existing Debian Pi, as root, from the verified bundle directory.
+set -euo pipefail
+if [[ $(readlink /proc/self/ns/mnt) == $(readlink /proc/1/ns/mnt) ]];then echo "Use unshare -m for provisioning" >&2;exit 1;fi
+umask 077
+base=/var/lib/mncs-alpine
+root=$base/root
+test ! -e "$base"
+test ! -e /boot/firmware/mncs5
+test ! -e /boot/firmware/tryboot.txt
+test -s /var/lib/mncs-terminal-trust/verification.json
+sha256sum -c system.sha256
+mkdir -m700 "$base"
+tar -xzf system.tar.gz --numeric-owner -p -C "$base"
+mv "$base/alpine" "$root"
+chmod 755 "$root"
+chown -R 1000:1000 "$root/home/epi13"
+chown -R 1001:1001 "$root/home/workspace"
+chmod 700 "$root/home/epi13/.ssh" "$root/home/workspace"
+install -m600 -o1000 -g1000 /home/epi13/.ssh/authorized_keys "$root/home/epi13/.ssh/"
+for key in /etc/ssh/ssh_host_{ed25519,ecdsa,rsa}_key;do
+  install -m600 "$key" "$root/etc/ssh/"
+done
+python3 -I - "$root" <<'PY'
+from pathlib import Path
+import subprocess,sys,configparser,re
+root=Path(sys.argv[1])
+uuid=subprocess.check_output(['nmcli','-g','GENERAL.CON-UUID','device','show','wlan0'],text=True).strip()
+if not uuid: raise SystemExit("No active WLAN profile")
+for path in Path('/etc/NetworkManager/system-connections').glob('*'):
+    config=configparser.ConfigParser(interpolation=None)
+    config.read(path)
+    if config.get('connection','uuid',fallback=None)!=uuid: continue
+    if config['wifi-security']['key-mgmt']!='wpa-psk': raise SystemExit("Expected PSK")
+    name=config['wifi']['ssid']
+    secret=config['wifi-security']['psk']
+    if not re.fullmatch('[0-9a-fA-F]{64}',secret):
+        output=subprocess.check_output(['chroot',str(root),'/sbin/wpa_passphrase',name],input=secret+'\n',text=True)
+        secret=re.search(r'^\s*psk=([0-9a-f]{64})$',output,re.M)[1]
+    dest=root/'etc/wpa_supplicant/mncs.conf'
+    dest.write_text('country=US\nctrl_interface=/run/wpa_supplicant\nnetwork={\n ssid='+name.encode().hex()+'\n psk='+secret+'\n}\n')
+    dest.chmod(0o600)
+    break
+else: raise SystemExit("No matching active profile")
+PY
+date +%s >"$root/var/lib/mncs-clock"
+mount --make-rprivate /
+mount --bind /dev "$root/dev"
+mount --bind /proc "$root/proc"
+chroot "$root" /usr/sbin/visudo -c
+chroot "$root" /usr/sbin/sshd -t
+chroot "$root" /usr/bin/python3 -I -c 'from cryptography.hazmat.primitives.serialization import load_pem_private_key'
+chroot "$root" /bin/busybox --list |grep -x switch_root
+chroot "$root" /bin/bash -ec 'cd /work/mncs-tui; sha256sum -c --status SHA256SUMS; target/devices/terminal --identity'
+cp /boot/firmware/config.txt "$base/mncs5/debian.txt"
+cd "$base/mncs5"
+sha256sum *.txt *.img *.dtb *.dtbo *.gz >SHA256SUMS
+cp -r "$base/mncs5" /boot/firmware/
+cd /boot/firmware/mncs5
+sha256sum -c --status SHA256SUMS
+cmp debian.txt ../config.txt
+cp try.txt ../tryboot.txt
+sync

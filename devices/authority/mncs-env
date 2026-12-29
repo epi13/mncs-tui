@@ -1,0 +1,37 @@
+#!/usr/bin/python3
+"""Route only this session's exact execute checks to its private Environment worker."""
+
+import json
+import os
+import socket
+import sys
+from pathlib import Path
+
+a = sys.argv[1:]
+e = os.environ
+if not (
+    len(a) == 10
+    and a[:7]
+    == [
+        "authority",
+        e["MNCS_DESKTOP_SESSION"],
+        "--consumer",
+        e["MNCS_DESKTOP_CONSUMER"],
+        "--action",
+        "execute",
+        "--target",
+    ]
+    and a[8:] == ["--claim-id", e["MNCS_TERMINAL_CLAIM"]]
+    and a[7]
+    in (
+        str(Path.cwd() / "applications/launcher.json"),
+        str(Path.cwd() / "devices/grants/tty5.json"),
+    )
+):
+    os.execv(e["MNCS_ORIGINAL_ENV"], [e["MNCS_ORIGINAL_ENV"], *a])
+with socket.socket(socket.AF_UNIX) as sock:
+    sock.settimeout(12)
+    sock.connect(str(Path(__file__).parent / "authority.sock"))
+    sock.sendall(json.dumps(a[7]).encode() + b"\n")
+    reply = json.load(sock.makefile("rb"))
+    print(json.dumps(reply))

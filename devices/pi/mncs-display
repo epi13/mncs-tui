@@ -1,0 +1,7 @@
+#!/bin/sh
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+export HOME=/home/workspace XDG_STATE_HOME=/home/workspace/.local/state XDG_RUNTIME_DIR=/run/workspace
+export SDL_VIDEODRIVER=kmsdrm SDL_VIDEO_DRIVER=kmsdrm SDL_KMSDRM_DEVICE_INDEX=0
+cd /work || exit 1
+sleep 2
+exec /usr/sbin/chroot --userspec=1001:1001 --groups=1001,23,27,29 / /work/start --graphics >>/var/log/mncs-display.log 2>&1

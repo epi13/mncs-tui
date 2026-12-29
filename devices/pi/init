@@ -1,0 +1,16 @@
+#!/bin/sh
+# Alpine initramfs for the Zero 2 W. No repartitioning.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+b=/bin/busybox
+$b mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+$b mount -t proc proc /proc
+$b mount -t sysfs sysfs /sys
+fail() { echo "Alpine root unavailable"; $b sync; $b reboot -f; exit 1; }
+for _ in $($b seq 1 20);do [ ! -b /dev/mmcblk0p2 ] || break; $b sleep 1;done
+$b mount -t ext4 -o rw,noatime /dev/mmcblk0p2 /host || fail
+$b mount -o bind /host/var/lib/mncs-alpine/root /new || fail
+$b mount -o bind /host/var/lib/mncs-terminal-trust /new/var/lib/mncs-terminal-trust || fail
+$b umount /host || fail
+for d in dev sys proc;do $b mount -o move /$d /new/$d || fail; done
+exec $b switch_root /new /sbin/init

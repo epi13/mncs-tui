@@ -1,0 +1,9 @@
+::sysinit:/usr/local/sbin/mncs-start
+::respawn:/usr/sbin/sshd -D -e
+::respawn:/sbin/wpa_supplicant -i wlan0 -D nl80211 -c /etc/wpa_supplicant/mncs.conf
+::respawn:/sbin/udhcpc -f -i wlan0 -x hostname:mncs-pi -p /run/udhcpc.pid
+::respawn:/usr/sbin/avahi-daemon --no-chroot --no-rlimits
+::respawn:/usr/sbin/ntpd -n -p 0.alpine.pool.ntp.org -p 1.alpine.pool.ntp.org
+tty1::respawn:/usr/local/sbin/mncs-display
+::ctrlaltdel:/sbin/reboot
+::shutdown:/usr/local/sbin/mncs-shutdown
