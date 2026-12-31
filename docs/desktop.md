@@ -687,3 +687,44 @@ run `sudo -n /usr/local/sbin/mncs-boot debian` then
 `sudo -n /usr/local/sbin/mncs-boot restart`. Offline, copy mncs5/debian.txt
 over config.txt on the FAT partition. This restores the original boot
 selection. The Debian RGB matrix service is inactive while Alpine runs.
+
+## Interactive Alpine candidate · 2026-12-30
+
+The graphical desktop consumes the same twelve Control records for pixels
+and pointer targets. The sidebar starts at (8,8), uses 124 by 25 pixel
+buttons on a 28 pixel pitch and ends at y=341, exclusive. The content
+starts at x=140. A 36 pixel status row spans the full width. The smallest
+admitted device is 780 by 390. The existing toolbar call carries no extent,
+so its spacing is fixed across the supported range. Only the scene function
+supports smaller off-device extents. The old SDL replay in tests/desktop-screen.sh
+still clicks the old horizontal positions. For the same actions use the
+centres (70,48), (70,132), (70,188) and (70,272) for Develop, Apply,
+Workspace and Menu. The native sidebar_and_content case checks all twelve
+keys and the layer bounds at five sizes.
+
+The input functions separate desktop interpretation from terminal data.
+route_input consumes up to 24 bytes for a focused terminal. It returns no
+desktop action even when the provider is unavailable. Pass text packets
+unchanged, including UTF-8 fragments. For physical keys, terminal_key
+encodes control letters, Enter, Backspace, Tab, Escape, the four arrows,
+Home, End and Delete. The application cursor flag selects SS3 instead of
+CSI for cursor keys. These functions provide no process or device authority.
+The old key_event entry retains desktop focus. The current Alpine Go loop
+still consumes console input and cannot supply full keyboard modifiers,
+a focused PTY handle or a separate text channel. No interactive shell is
+enabled by this change.
+
+Run the desktop suite with the existing native launcher from this checkout.
+
+    mncs-gen10 test tests/native/desktop.mncs --library applications --library ../mncs-test/native --library ../mncs-stdlib/library --format text
+    bin/mncs-build-devices --terminal
+    tests/desktop-native-build.sh
+    tests/desktop-session.sh
+
+Before activation, compare target/devices/terminal --identity with the
+source digest and the exact managed device manifests. The managed launcher
+also requires the approved clean Git revision. Coordinate a new signed
+authorization and lease handoff with the owner before changing that checkout.
+Keep its approved executable and existing grants together. The Alpine
+companion builder inherits the terminal and build identity from its signed
+predecessor. A policy-only rebuild cannot update this code.

@@ -163,9 +163,9 @@ test native_scene_partition() -> (result:TestResult) {
     let s:[Layer;5] = core.scene(800,576,30,true,false);
     let menu:[Layer;5] = core.scene(800,576,30,true,true);
     let tiny:[Layer;5] = core.scene(1,2,100,true,false);
-    return from_assertion(equals_bool(true,s[3].h==120 && s[2].h==280 &&
+    return from_assertion(equals_bool(true,s[3].h==147 && s[2].h==345 &&
         s[2].y+s[2].h==s[3].y && s[3].y+s[3].h==s[4].y &&
-        menu[3].h==0 && menu[2].h==400 && tiny[4].y==2 && tiny[2].w==1,9124));
+        menu[3].h==0 && menu[2].h==492 && tiny[4].y==0 && tiny[2].w==1,9124));
 }
 test occupied_jobs_and_focus() -> (result:TestResult) {
     let s:Session = core.initial();
@@ -194,4 +194,49 @@ test signed_tty_scope() -> (result:TestResult) {
         core.terminal_effect(5,5,4,true)==5 && core.terminal_effect(5,3,1,true)==0 &&
         core.terminal_effect(5,5,1,false)==0 && core.terminal_effect(5,5,5,true)==0 &&
         core.terminal_effect(7,7,2,true)==0,9199));
+}
+
+fn rail_fits(w:u64,h:u64) -> (result:bool) {
+    let bar:[Control;12] = core.toolbar(3,false);
+    let layers:[Layer;5] = core.scene(w,h,45,true,false);
+    let keys:[u64;12] = [49,50,51,52,97,99,119,116,103,109,105,117];
+    iterate i over bar carrying ok:bool = true {
+        let b:Control = bar[i];
+        let before:Control = bar[select(i==0,1,i)-1];
+        next ok = ok && b.key==keys[i] && b.x==bar[0].x && b.width>=99 && b.height>=18
+            && (i==0 || before.y+before.height<b.y) && b.y+b.height<=layers[4].y
+            && b.x+b.width<layers[1].x && b.active==(i==2);
+    }
+    return ok && layers[1].x==layers[2].x && layers[2].x==layers[3].x
+        && layers[2].x+layers[2].w<=w && layers[1].y+layers[1].h==layers[2].y
+        && layers[2].y+layers[2].h==layers[3].y && layers[3].y+layers[3].h==layers[4].y
+        && layers[4].y+layers[4].h==h;
+}
+test sidebar_and_content() -> (result:TestResult) {
+    return from_assertion(equals_bool(true,rail_fits(780,390) && rail_fits(792,544)
+        && rail_fits(800,480) && rail_fits(1920,1080) && rail_fits(4096,2160),9129));
+}
+test terminal_focus_never_falls_through() -> (result:TestResult) {
+    let keys:[u64;12] = [113,119,109,98,112,115,116,120,97,99,49,117];
+    iterate i over keys carrying ok:bool = true {
+        let sent:InputRoute = core.route_input([keys[i]],true,true);
+        let lost:InputRoute = core.route_input([keys[i]],true,false);
+        next ok = ok && sent.desktop==0 && sent.bytes.len==1 && sent.bytes[0] as u64==keys[i]
+            && lost.unavailable && lost.desktop==0 && lost.bytes.len==0 && core.key_event([keys[i]])==keys[i];
+    }
+    let utf:InputRoute = core.route_input([228,184,173,10,27,91,65],true,true);
+    let invalid:InputRoute = core.route_input([113,256],true,true);
+    return from_assertion(equals_bool(true,ok && utf.desktop==0 && utf.bytes.len==7 && utf.bytes[2]==173
+        && utf.bytes[3]==10 && invalid.unavailable && invalid.desktop==0 && invalid.bytes.len==0,9130));
+}
+test terminal_editing_keys() -> (result:TestResult) {
+    let left:[byte;up_to 4] = core.terminal_key(1002,false,false);
+    let right:[byte;up_to 4] = core.terminal_key(1003,false,true);
+    let del:[byte;up_to 4] = core.terminal_key(1006,false,false);
+    return from_assertion(equals_bool(true,left.len==3 && left[0]==27 && left[1]==91 && left[2]==68
+        && right[1]==79 && right[2]==67 && del.len==4 && del[2]==51 && del[3]==126
+        && core.terminal_key(1004,false,false)[2]==72 && core.terminal_key(1005,false,false)[2]==70
+        && core.terminal_key(99,true,false)[0]==3 && core.terminal_key(8,false,false)[0]==127
+        && core.terminal_key(9,false,false)[0]==9 && core.terminal_key(10,false,false)[0]==13
+        && core.terminal_key(1007,false,false).len==0,9131));
 }

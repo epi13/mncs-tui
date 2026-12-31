@@ -201,7 +201,7 @@ fn field(m:MouseWire, b:u64) -> (result:MouseWire) {
     if b < 48 || b > 57 || m.digits >= 5 { return MouseWire { ..m, valid:false }; }
     return MouseWire { ..m, value:m.value*10+b-48, digits:m.digits+1 };
 }
-fn key_event(raw:[u64;up_to 24]) -> (result:u64) {
+fn desktop_key(raw:[u64;up_to 24]) -> (result:u64) {
     if raw.len == 0 { return 0; }
     if raw.len == 1 {
         if raw[0] == 10 || raw[0] == 13 { return 114; }
@@ -284,15 +284,22 @@ fn terminal_effect(bound:u64, requested:u64, operation:u64, allowed:bool) -> (re
 }
 
 record Control { x:u64, y:u64, width:u64, height:u64, key:u64, active:bool }
-fn control(column:u64, row:u64, key:u64, active:bool) -> (result:Control) {
-    return Control { x:16+column*126,y:14+row*42,width:118,height:34,key:key,active:active };
+// The two-argument device entry has no extent. Fit the entire rail in
+// the smallest admitted SDL surface, including its full-width status row.
+record Rail { inset:u64, span:u64, pitch:u64, gap:u64 }
+fn sidebar() -> (result:Rail) {
+    return Rail { inset:8, span:124, pitch:28, gap:3 };
+}
+fn control(index:u64, key:u64, active:bool) -> (result:Control) {
+    let r:Rail = sidebar();
+    return Control { x:r.inset,y:r.inset+index*r.pitch,width:r.span,height:r.pitch-r.gap,key:key,active:active };
 }
 fn toolbar(profile:u64, menu:bool) -> (result:[Control;12]) {
-    return [control(0,0,49,profile==1),control(1,0,50,profile==2),
-        control(2,0,51,profile==3),control(3,0,52,profile==4),
-        control(4,0,97,false),control(5,0,99,false),
-        control(0,1,119,false),control(1,1,116,false),control(2,1,103,false),
-        control(3,1,109,menu),control(4,1,105,false),control(5,1,117,false)];
+    return [control(0,49,profile==1),control(1,50,profile==2),
+        control(2,51,profile==3),control(3,52,profile==4),
+        control(4,97,false),control(5,99,false),
+        control(6,119,false),control(7,116,false),control(8,103,false),
+        control(9,109,menu),control(10,105,false),control(11,117,false)];
 }
 
 // A single in-flight application per view. A receipt may be inspected
@@ -311,18 +318,22 @@ record Layer { slot:u64, x:u64, y:u64, w:u64, h:u64, ink:u64, paper:u64 }
 fn scene(width:u64, height:u64, percent:u64, terminal:bool, overlay:bool) -> (result:[Layer;5]) {
     let w:u64 = select(width > 16384,16384,width);
     let h:u64 = select(height > 16384,16384,height);
-    let top:u64 = select(h < 100,h,100);
+    let rail:Rail = sidebar();
+    let left:u64 = rail.span+2*rail.inset;
+    let fits:bool = w >= left+rail.inset+90 && h >= 390;
+    let start_x:u64 = select(fits,left,0);
+    let top:u64 = select(fits,rail.inset,0);
     let bottom:u64 = select(h-top < 36,h-top,36);
     let header:u64 = select(h-top-bottom < 40,h-top-bottom,40);
     let room:u64 = h-top-header-bottom;
     let share:u64 = select(terminal && !overlay && percent <= 90,percent,0);
     let foot:u64 = room*share/100;
-    let margin:u64 = select(w < 32,0,16);
+    let content:u64 = w-start_x-select(fits,rail.inset,0);
     return [
         Layer { slot:0,x:0,y:0,w:w,h:h,ink:0,paper:1055011 },
-        Layer { slot:1,x:margin,y:top,w:w-margin*2,h:header,ink:7464397,paper:1583929 },
-        Layer { slot:2,x:margin,y:top+header,w:w-margin*2,h:room-foot,ink:14345967,paper:select(overlay,2110536,1055011) },
-        Layer { slot:3,x:margin,y:h-bottom-foot,w:w-margin*2,h:foot,ink:10345676,paper:726044 },
+        Layer { slot:1,x:start_x,y:top,w:content,h:header,ink:7464397,paper:1583929 },
+        Layer { slot:2,x:start_x,y:top+header,w:content,h:room-foot,ink:14345967,paper:select(overlay,2110536,1055011) },
+        Layer { slot:3,x:start_x,y:h-bottom-foot,w:content,h:foot,ink:10345676,paper:726044 },
         Layer { slot:4,x:0,y:h-bottom,w:w,h:bottom,ink:9886156,paper:1583929 }];
 }
 
@@ -335,4 +346,44 @@ fn next_job(current:u64, mask:u64) -> (result:u64) {
         next found = select(found == 4 && (mask/bits[(current+steps[i])%4])%2 == 1,(current+steps[i])%4,found);
     }
     return select(found == 4,current,found);
+}
+
+// A focused terminal consumes the entire packet even if its provider has
+// disconnected. The caller binds the destination before forwarding bytes.
+// Text arrives as UTF-8. A physical key is a separate input from pasted text.
+record InputRoute { desktop:u64, bytes:[byte;up_to 24], unavailable:bool }
+fn route_input(raw:[u64;up_to 24], focused:bool, connected:bool) -> (result:InputRoute) {
+    let empty:InputRoute = InputRoute { desktop:0, bytes:[], unavailable:false };
+    if !focused { return InputRoute { ..empty, desktop:desktop_key(raw) }; }
+    if !connected { return InputRoute { ..empty, unavailable:true }; }
+    iterate i over raw carrying valid:bool = true {
+        next valid = valid && raw[i] <= 255;
+    }
+    if !valid { return InputRoute { ..empty, unavailable:true }; }
+    iterate i over raw carrying data:[byte;24] = [0;24] {
+        next data = replace(data,i,raw[i] as byte);
+    }
+    return InputRoute { ..empty, bytes:data[0..raw.len] };
+}
+fn key_event(raw:[u64;up_to 24]) -> (result:u64) {
+    return route_input(raw,false,false).desktop;
+}
+
+// Direction codes match mncs_tui.events. 1004..1006 are Home, End,
+// Delete. Never convert an unsupported key into printable command text.
+fn terminal_key(code:u64, ctrl:bool, application_cursor:bool) -> (result:[byte;up_to 4]) {
+    if ctrl {
+        if code>=97 && code<=122 { return [(code-96) as byte]; }
+        if code>=64 && code<=95 { return [(code-64) as byte]; }
+        if code==32 { return [0]; }
+        if code==63 { return [127]; }
+        return [];
+    }
+    if code==8 || code==127 { return [127]; }
+    if code==10 || code==13 { return [13]; }
+    if code==9 || code==27 || (code>=32 && code<=126) { return [code as byte]; }
+    if code==1006 { return [27,91,51,126]; }
+    if code<1000 || code>1005 { return []; }
+    let final_bytes:[byte;6] = [65,66,68,67,72,70];
+    return [27,select(application_cursor,79,91) as byte,final_bytes[code-1000]];
 }
