@@ -36,3 +36,7 @@ test full_pane_keeps_first_and_last_lines() -> (result:TestResult) {
     return from_assertion(equals_bool(true,a.grid[0]==65 && a.grid[1]==66 && a.grid[128]==67 &&
         a.grid[129]==68 && b.grid[0]==32 && b.grid[128]==66,9305));
 }
+test detach_is_a_stream_boundary() -> (result:TestResult) {
+    return from_assertion(equals_bool(true,p.attached_length([])==0 && p.attached_length([29,65])==0 &&
+        p.attached_length([65,13,29,66,13])==2 && p.attached_length([3,27,91,65])==4,9306));
+}

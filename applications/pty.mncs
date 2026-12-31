@@ -65,3 +65,13 @@ fn perform(cwd:[byte;up_to 1024],slot:u64,op:u64,data:[byte;up_to 24],cols:u64,r
         current_dir:cwd,environment:[],environment_count:0,resources:resources,
         stdin:[],stdin_chunks:[],stdin_chunk_count:0,stdout_limit:1024,stderr_limit:1024,deadline_ms:3000});
 }
+
+// A terminal read may coalesce normal input and the detach byte.
+// Never pass the detach byte or later input to the child.
+fn attached_length(data:[byte;up_to 1024]) -> (result:u64) {
+    iterate i over data carrying size:u64=0 {
+        if data[i]==29 {return i;}
+        next size=size+1;
+    }
+    return size;
+}

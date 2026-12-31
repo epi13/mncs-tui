@@ -54,7 +54,6 @@ fn draw(cwd:[byte;up_to 1024],slot:u64) -> (result:bool)
     return term.flush()==1;
 }
 fn action(data:[byte;up_to 1024]) -> (result:u64) {
-    if data.len==1 {return select(data[0]==29,3,0);}
     if data.len!=2 {return 0;}
     if data[0]!=27 {return 0;}
     if data[1]==49 {return 1;}
@@ -85,9 +84,13 @@ fn interact(cwd:[byte;up_to 1024],size:term.Event) -> (result:u64)
         let e:term.Event=term.read(1000);
         if e.status==3 {return 0;}
         if e.status>3 {return 3;}
-        let data:[byte;up_to 1024]=e.bytes;
+        let length:u64=pty.attached_length(e.bytes);
+        let data:[byte;up_to 1024]=e.bytes[0..length];
+        if e.status==0 && length<e.bytes.len {
+            if length>0 {if !relay(cwd,v.slot,data) {return 4;}}
+            return 0;
+        }
         let key:u64=select(e.status==0,action(data),0);
-        if key==3 {return 0;}
         let change:bool=key!=0;
         let cols:u64=select(e.status==2,e.columns,v.cols);
         let rows:u64=select(e.status==2,e.rows,v.rows);

@@ -18,7 +18,7 @@ with absolute paths in TUI, CLI and LIB, create the initial shells and attach.
     "$CLI" run-app "$TUI/applications/pty_console.json" --library "$LIB" --grant-terminal terminal --grant-process process_capability=/usr/bin/tmux --step-budget 30000000
 
 Alt-1 and Alt-2 select sessions when received as a complete two-byte packet.
-Ctrl-] alone detaches. The shells stay alive. Ctrl-C goes to the active PTY.
+Ctrl-] detaches even within a read. Later bytes in that read are discarded. The shells stay alive. Ctrl-C goes to the active PTY.
 Reattach from the same directory. Exit each disposable shell when finished.
 Losing a pane can end the view. No login service or startup entry is created.
 
