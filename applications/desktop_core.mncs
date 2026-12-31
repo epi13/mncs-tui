@@ -365,6 +365,19 @@ fn route_input(raw:[u64;up_to 24], focused:bool, connected:bool) -> (result:Inpu
     }
     return InputRoute { ..empty, bytes:data[0..raw.len] };
 }
+// Return the next poll timeout in milliseconds. Zero closes the packet.
+// Plain keys stand alone. Escape sequences end at a final byte after the
+// introducer, at the input bound, or when the adapter observes a timeout.
+fn packet_wait_ms(raw:[u64;up_to 24]) -> (result:u64) {
+    if raw.len==0 { return 350; }
+    if raw[0]!=27 || raw.len==24 { return 0; }
+    if raw.len>=3 {
+        let last:u64 = raw[raw.len-1];
+        if last>=64 && last<=126 { return 0; }
+    }
+    return 60;
+}
+
 fn key_event(raw:[u64;up_to 24]) -> (result:u64) {
     return route_input(raw,false,false).desktop;
 }

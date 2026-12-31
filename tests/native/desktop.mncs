@@ -240,3 +240,14 @@ test terminal_editing_keys() -> (result:TestResult) {
         && core.terminal_key(9,false,false)[0]==9 && core.terminal_key(10,false,false)[0]==13
         && core.terminal_key(1007,false,false).len==0,9131));
 }
+
+test terminal_packet_framing() -> (result:TestResult) {
+    let digits:[u64;24] = [48;24];
+    let partial:[u64;24] = replace(digits,0,27);
+    return from_assertion(equals_bool(true,core.packet_wait_ms([])==350
+        && core.packet_wait_ms([97])==0 && core.packet_wait_ms([27])==60
+        && core.packet_wait_ms([27,91])==60 && core.packet_wait_ms([27,91,65])==0
+        && core.packet_wait_ms([27,91,63])==60 && core.packet_wait_ms([27,91,64])==0
+        && core.packet_wait_ms([27,91,126])==0 && core.packet_wait_ms([27,91,127])==60
+        && core.packet_wait_ms(partial[0..23])==60 && core.packet_wait_ms(partial)==0,9198));
+}

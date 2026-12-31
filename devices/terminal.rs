@@ -209,7 +209,7 @@ impl Tty {
             (size.ws_row, size.ws_col)
         })
     }
-    fn packet(&mut self, old: (u16, u16)) -> Result<Vec<Value>> {
+    fn packet(&mut self, session: &mut Session, old: (u16, u16)) -> Result<Vec<Value>> {
         let mut data = Vec::new();
         let mut p = [
             libc::pollfd {
@@ -223,16 +223,24 @@ impl Tty {
                 revents: 0,
             },
         ];
-        while data.len() < 24 {
+        loop {
             if STOP.load(Ordering::Relaxed) {
                 return Err("interrupted".into());
             }
             if data.is_empty() && self.extent()? != old {
                 break;
             }
+            let wait = native(
+                session,
+                "packet_wait_ms",
+                json!([{"sequence":{"values":data}}]),
+            )?;
+            let timeout = i32::try_from(wait["integer"]["value"].as_u64().ok_or("packet wait")?)?;
+            if timeout == 0 {
+                break;
+            }
             self.lease.require(self.file.as_raw_fd(), 3, 0)?;
-            let rc =
-                unsafe { libc::poll(p.as_mut_ptr(), 2, if data.is_empty() { 350 } else { 60 }) };
+            let rc = unsafe { libc::poll(p.as_mut_ptr(), 2, timeout) };
             if rc < 0 {
                 let e = io::Error::last_os_error();
                 if e.kind() == io::ErrorKind::Interrupted {
@@ -255,9 +263,6 @@ impl Tty {
                 return Err("terminal closed".into());
             }
             data.push(num(b[0] as u64));
-            if (data.len() == 1 && b[0] != 27) || (data.len() >= 3 && (64..=126).contains(&b[0])) {
-                break;
-            }
         }
         Ok(data)
     }
@@ -383,7 +388,7 @@ fn serve(s: &mut Session, mut device: Option<(Tty, (u16, u16), Vec<u8>)>) -> Res
         let msg: Value = serde_json::from_str(&line)?;
         if msg["id"] == "tty-read" {
             let (tty, extent, _) = device.as_mut().ok_or("no tty")?;
-            let bytes = tty.packet(*extent)?;
+            let bytes = tty.packet(s, *extent)?;
             *extent = tty.extent()?;
             let key = native(s, "key_event", json!([{"sequence":{"values":bytes}}]))?;
             println!(

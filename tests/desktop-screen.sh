@@ -15,7 +15,9 @@ static int next_event(SDL_Event *);
 #include "screen.c"
 static int next_event(SDL_Event *e) {
     static unsigned n;
-    const int clicks[][2]={{180,32},{560,32},{75,70},{550,72}};
+    // Left rail: preview profile 2, apply, next document, inspect.
+    const int clicks[][2]={{70,48},{70,132},{70,216},{70,300}};
+    const char expected[]="2ati";
     if (n>4) return 0;
     char name[32];
     snprintf(name,sizeof name,"frame%u.bmp",n);
@@ -26,6 +28,7 @@ static int next_event(SDL_Event *e) {
         e->button.button=SDL_BUTTON_LEFT;
         e->button.x=clicks[n][0];
         e->button.y=clicks[n][1];
+        if (input(e)!=expected[n]) return 0;
     }
     n++;
     return 1;

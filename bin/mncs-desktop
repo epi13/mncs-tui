@@ -218,7 +218,7 @@ coproc ENGINE {
       ($p[2]|@base64d) as $data |
       call("wire";$p[1];10000;
         if $p[1]=="anchor" then [($data|num)]
-        elif $p[1]=="key_event" then [{sequence:{values:($data|explode|map(num))}}]
+        elif $p[1]=="key_event" or $p[1]=="packet_wait_ms" then [{sequence:{values:($data|explode|map(num))}}]
         else [($data|num),{boolean:{value:($p[3]=="1")}}] end)
     elif $p[0]=="paint" or $p[0]=="footer" then
       call($p[0];"paint";500000;[{sequence:{values:($p[1]|@base64d|explode|.[0:1024]|map(num))}},
@@ -798,7 +798,9 @@ while :; do
   if [[ -t 0 ]]; then
     # Bash defers WINCH until read returns. Wake only the input wait,
     # never query providers or repaint on a timeout without a resize.
-    until IFS= read -rsn1 -t 0.35 input; do
+    wait_ms=$(terminal_call packet_wait_ms "")
+    printf -v timeout '%d.%03d' "$((wait_ms/1000))" "$((wait_ms%1000))"
+    until IFS= read -rsn1 -t "$timeout" input; do
       rc=$?
       if ((resize)); then key=0; continue 2; fi
       if ((rc <= 128)); then break 2; fi
@@ -818,12 +820,13 @@ while :; do
     continue
   fi
   packet=${input:-$'\n'}
-  if [[ $input == $'\033' ]]; then
-    while ((${#packet}<24)) && IFS= read -rsn1 -t .06 ch; do
-      packet+=$ch
-      if ((${#packet} >= 3)) && [[ $ch =~ [@-~] ]]; then break; fi
-    done
-  fi
+  while :; do
+    wait_ms=$(terminal_call packet_wait_ms "$packet")
+    ((wait_ms)) || break
+    printf -v timeout '%d.%03d' "$((wait_ms/1000))" "$((wait_ms%1000))"
+    IFS= read -rsn1 -t "$timeout" ch || break
+    packet+=$ch
+  done
   key=$(terminal_call key_event "$packet")
   if ((key == 113)); then break; fi
 done

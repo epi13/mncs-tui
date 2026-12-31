@@ -70,6 +70,7 @@ names = [
     "initial",
     "interact",
     "propose",
+    "packet_wait_ms",
     "key_event",
     "terminal_bytes",
     "anchor",
