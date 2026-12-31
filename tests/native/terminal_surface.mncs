@@ -1,0 +1,38 @@
+mncs 0.19;
+module tests.terminal_surface;
+use mncs.test.assertions;
+use mncs.test.suite;
+use tui.terminal_surface as term;
+use tui.pty as p;
+
+test delayed_wrap_and_scroll() -> (result:TestResult) {
+    let a:Surface=term.feed(term.blank(3,2),[97,98,99,100,101,102]);
+    let b:Surface=term.feed(a,[103]);
+    return from_assertion(equals_bool(true,a.wrap && a.grid[0]==97 && a.grid[130]==102
+        && b.grid[0]==100 && b.grid[2]==102 && b.grid[128]==103 && b.grid[129]==32 && b.y==1,9301));
+}
+test split_control_and_erase() -> (result:TestResult) {
+    let a:Surface=term.feed(term.blank(20,4),[65,66,67,27,91,49,59]);
+    let b:Surface=term.feed(a,[50,72,27,91,75,68,27,91,63,50,53,108]);
+    let c:Surface=term.feed(b,[27,91,63,50,53,104,27,91,50,74]);
+    return from_assertion(equals_bool(true,b.grid[0]==65 && b.grid[1]==68 && b.grid[2]==32
+        && !b.visible && c.visible && c.grid[0]==32 && c.grid[1]==32,9302));
+}
+test control_strings_never_become_content() -> (result:TestResult) {
+    let a:Surface=term.feed(term.blank(30,4),[27,93,53,50,59,65,27]);
+    let b:Surface=term.feed(a,[92,66,27,91,57,57,57,57,57,65,67,8,68]);
+    return from_assertion(equals_bool(true,b.grid[0]==66 && b.grid[1]==68 && b.x==2 && b.mode==0,9303));
+}
+test isolate_input_arguments() -> (result:TestResult) {
+    let a:Request=p.plan(0,2,[59,13,3,255],0,0);
+    let b:Request=p.plan(1,2,[113],0,0);
+    return from_assertion(equals_bool(true,a.valid && a.argv.len==10 && a.argv[6][0]==51 && a.argv[6][1]==98 &&
+        a.argv[8][1]==51 && a.argv[9][1]==102 && b.argv[5][1]!=a.argv[5][1] &&
+        !p.plan(2,2,[113],0,0).valid && !p.plan(0,5,[1],0,0).valid && !p.plan(0,3,[],97,10).valid,9304));
+}
+test full_pane_keeps_first_and_last_lines() -> (result:TestResult) {
+    let a:Surface=term.pane([65,66,10,67,68,10],2,2);
+    let b:Surface=term.pane([65,10,10,66],2,2);
+    return from_assertion(equals_bool(true,a.grid[0]==65 && a.grid[1]==66 && a.grid[128]==67 &&
+        a.grid[129]==68 && b.grid[0]==32 && b.grid[128]==66,9305));
+}

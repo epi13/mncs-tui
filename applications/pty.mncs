@@ -1,0 +1,67 @@
+mncs 0.19;
+module tui.pty;
+use mncs.std.process.v1 as proc;
+
+// An operator delegates an isolated tmux server in a private working
+// directory. Only its two named sessions are reachable. No shell command
+// or executable name comes from terminal text.
+record Request {
+    argv:[[byte;up_to 1024];up_to 256], valid:bool
+}
+fn decimal(n:u64) -> (result:[byte;up_to 1024]) {
+    if n>999 {return [];}
+    let ones:byte=(48+n%10) as byte;
+    let tens:byte=(48+n/10%10) as byte;
+    if n<10 {return [ones];}
+    if n<100 {return [tens,ones];}
+    return [(48+n/100) as byte,tens,ones];
+}
+fn hex(n:u64) -> (result:byte) {
+    return (select(n<10,48 as u64,87 as u64)+n) as byte;
+}
+// 1 snapshot, 2 input, 3 resize, 4 identity, 5 close, 6 new session.
+// send-keys -H interprets hex bytes, never a command or key name.
+fn plan(slot:u64, op:u64, data:[byte;up_to 24], cols:u64, rows:u64) -> (result:Request) {
+    let no:Request=Request{argv:[],valid:false};
+    if slot>1 || (op!=2 && data.len!=0) {return no;}
+    let socket:[byte;up_to 1024]=[46,47,112,116,121,46,115,111,99,107];
+    let name:[byte;up_to 1024]=select(slot==0,[109,110,99,115],[97,117,120]);
+    let target:[byte;up_to 1024]=select(slot==0,[61,109,110,99,115,58,48,46,48],[61,97,117,120,58,48,46,48]);
+    if op==1 {return Request{valid:true,argv:[[45,83],socket,[99,97,112,116,117,114,101,45,112,97,110,101],[45,112],[45,116],target]};}
+    if op==2 {
+        if data.len==0 {return no;}
+        let blank:[byte;up_to 1024]=[];
+        iterate i over data carrying a:[[byte;up_to 1024];24]=[blank;24] {
+            let b:u64=data[i] as u64;
+            next a=replace(a,i,[hex(b/16),hex(b%16)]);
+        }
+        let head:[[byte;up_to 1024];6]=[[45,83],socket,[115,101,110,100,45,107,101,121,115],[45,72],[45,116],target];
+        iterate j over head carrying first:[[byte;up_to 1024];30]=[blank;30] {
+            next first=replace(first,j,head[j]);
+        }
+        iterate k over data carrying args:[[byte;up_to 1024];30]=first {
+            next args=replace(args,k+6,a[k]);
+        }
+        return Request{valid:true,argv:args[0..6+data.len]};
+    }
+    if op==4 {return Request{valid:true,argv:[[45,83],socket,[100,105,115,112,108,97,121,45,109,101,115,115,97,103,101],[45,112],[45,116],target,[35,123,112,97,110,101,95,116,116,121,125,32,35,123,112,97,110,101,95,112,105,100,125,32,35,123,112,97,110,101,95,119,105,100,116,104,125,32,35,123,112,97,110,101,95,104,101,105,103,104,116,125]]};}
+    if op==5 {return Request{valid:true,argv:[[45,83],socket,[107,105,108,108,45,112,97,110,101],[45,116],target]};}
+    if cols<20 || cols>96 || rows<3 || rows>10 {return no;}
+    if op==3 {return Request{valid:true,argv:[[45,83],socket,[114,101,115,105,122,101,45,119,105,110,100,111,119],[45,116],target,[45,120],decimal(cols),[45,121],decimal(rows)]};}
+    if op==6 {return Request{valid:true,argv:[[45,83],socket,[45,102],[47,100,101,118,47,110,117,108,108],[110,101,119,45,115,101,115,115,105,111,110],[45,100],[45,115],name,[45,120],decimal(cols),[45,121],decimal(rows),[47,98,105,110,47,115,104],[45,105]]};}
+    return no;
+}
+fn perform(cwd:[byte;up_to 1024],slot:u64,op:u64,data:[byte;up_to 24],cols:u64,rows:u64) -> (result:proc.ProcessResult)
+    capability process_capability
+    effect process_run authorized_by process_capability
+{
+    let p:Request=plan(slot,op,data,cols,rows);
+    if !p.valid || cwd.len==0 {
+        return proc.ProcessResult{exit_code:2,has_exit_code:false,success:false,timed_out:false,stdout:[],stderr:[],stdout_truncated:false,stderr_truncated:false,duration_ms:0};
+    }
+    let resources:proc.ProcessResourceEnvelope=proc.ProcessResourceEnvelope{memory_high_bytes:0,memory_max_bytes:0,swap_max_bytes:0,has_swap_max:false,process_max:0};
+    return proc.run(proc.ProcessRequest{
+        program:[47,117,115,114,47,98,105,110,47,116,109,117,120],argv:p.argv,argv_count:p.argv.len,
+        current_dir:cwd,environment:[],environment_count:0,resources:resources,
+        stdin:[],stdin_chunks:[],stdin_chunk_count:0,stdout_limit:1024,stderr_limit:1024,deadline_ms:3000});
+}

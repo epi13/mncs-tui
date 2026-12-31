@@ -1,0 +1,115 @@
+mncs 0.19;
+module tui.pty_console;
+use mncs.std.application.v1 as app;
+use mncs.runtime.terminal.v1 as term;
+use mncs.std.process.v1 as proc;
+use tui.pty as pty;
+
+// Detach never kills a child. Ctrl-] detaches. Alt-1 and Alt-2 switch
+// sessions. Other keyboard packets are opaque, including arrows and Ctrl-C.
+fn relay(cwd:[byte;up_to 1024],slot:u64,data:[byte;up_to 1024]) -> (result:bool)
+    capability process_capability
+    effect process_run authorized_by process_capability
+{
+    iterate i up_to 43 carrying sent:u64=0 {
+        if sent>=data.len {return true;}
+        let end:u64=select(sent+24<data.len,sent+24,data.len);
+        let piece:[byte;up_to 24]=data[sent..end];
+        let r:proc.ProcessResult=pty.perform(cwd,slot,2,piece,0,0);
+        if !r.success {return false;}
+        next sent=end;
+    }
+    return sent==data.len;
+}
+fn extent(cwd:[byte;up_to 1024],slot:u64,cols:u64,rows:u64) -> (result:bool)
+    capability process_capability
+    effect process_run authorized_by process_capability
+{
+    if cols<20 || rows<5 {return false;}
+    return pty.perform(cwd,slot,3,[],select(cols>96,96,cols),select(rows>12,10,rows-2)).success;
+}
+fn draw(cwd:[byte;up_to 1024],slot:u64) -> (result:bool)
+    capability process_capability
+    capability terminal
+    effect process_run authorized_by process_capability
+    effect structured_write authorized_by terminal
+{
+    let frame:proc.ProcessResult=pty.perform(cwd,slot,1,[],0,0);
+    if !frame.success || frame.stdout_truncated {return false;}
+    // Never forward control sequences from captured pane text.
+    let raw:[byte;up_to 1024]=frame.stdout;
+    iterate i over raw carrying safe:[byte;1024]=[32;1024] {
+        let c:byte=raw[i];
+        next safe=replace(safe,i,select(c==10 || (c>=32 && c<=126),c,63 as byte));
+    }
+    if term.write([27,91,72,27,91,50,74,27,91,51,54,109,77,78,67,83,32,80,84,89,32,(49+slot) as byte,32,32,65,108,116,45,49,47,50,32,32,94,93,32,100,101,116,97,99,104,27,91,48,109,13,10])!=1 {return false;}
+    iterate j over raw carrying start:u64=0 {
+        if raw[j]==10 {
+            if term.write(safe[start..j+1])!=1 {return false;}
+            if term.write([13])!=1 {return false;}
+        }
+        next start=select(raw[j]==10,j+1,start);
+    }
+    if start<raw.len {if term.write(safe[start..raw.len])!=1 {return false;}}
+    return term.flush()==1;
+}
+fn action(data:[byte;up_to 1024]) -> (result:u64) {
+    if data.len==1 {return select(data[0]==29,3,0);}
+    if data.len!=2 {return 0;}
+    if data[0]!=27 {return 0;}
+    if data[1]==49 {return 1;}
+    if data[1]==50 {return 2;}
+    return 0;
+}
+fn switch_view(cwd:[byte;up_to 1024],slot:u64,cols:u64,rows:u64,needed:bool) -> (result:bool)
+    capability process_capability
+    effect process_run authorized_by process_capability
+{
+    if !needed {return false;}
+    return extent(cwd,slot,cols,rows);
+}
+record View { slot:u64, refresh:bool, cols:u64, rows:u64 }
+fn interact(cwd:[byte;up_to 1024],size:term.Event) -> (result:u64)
+    capability process_capability
+    capability terminal
+    effect process_run authorized_by process_capability
+    effect structured_read authorized_by terminal
+    effect structured_write authorized_by terminal
+{
+    if !extent(cwd,0,size.columns,size.rows) {return 1;}
+    let first:View=View{slot:0,refresh:true,cols:size.columns,rows:size.rows};
+    iterate i up_to 1024 carrying v:View=first {
+        if v.refresh {
+            if !draw(cwd,v.slot) {return 2;}
+        }
+        let e:term.Event=term.read(1000);
+        if e.status==3 {return 0;}
+        if e.status>3 {return 3;}
+        let data:[byte;up_to 1024]=e.bytes;
+        let key:u64=select(e.status==0,action(data),0);
+        if key==3 {return 0;}
+        let change:bool=key!=0;
+        let cols:u64=select(e.status==2,e.columns,v.cols);
+        let rows:u64=select(e.status==2,e.rows,v.rows);
+        let requested:u64=select(change,select(key==1,0 as u64,1 as u64),v.slot);
+        let switched:bool=switch_view(cwd,requested,cols,rows,e.status==2 || change);
+        if e.status==0 && !change {if !relay(cwd,v.slot,data) {return 4;}}
+        next v=View{slot:select(switched,requested,v.slot),refresh:true,cols:cols,rows:rows};
+    }
+    return 5;
+}
+fn run(ctx:app.ApplicationContext) -> (result:app.ApplicationExit)
+    capability process_capability
+    capability terminal
+    effect process_run authorized_by process_capability
+    effect structured_read authorized_by terminal
+    effect structured_write authorized_by terminal
+{
+    let a:term.Event=term.acquire();
+    if a.status!=0 {return app.failure([84,84,89],1);}
+    let result_code:u64=interact(ctx.current_dir,term.dimensions());
+    let reset:u64=term.write([27,91,48,109,13,10]);
+    let release:u64=term.release();
+    if result_code!=0 || reset!=1 || release!=1 {return app.failure([80,84,89,32,117,110,97,118,97,105,108,97,98,108,101],2);}
+    return app.success([]);
+}

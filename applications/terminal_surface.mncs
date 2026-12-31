@@ -1,0 +1,113 @@
+mncs 0.19;
+module tui.terminal_surface;
+
+// The raster transport uses 128-byte lines. Carry parser and cursor across
+// reads. Only printable cells can reach the renderer, never device commands.
+record Surface { grid:[byte;1280], x:u64, y:u64, cols:u64, rows:u64,
+    mode:u64, a:u64, b:u64, second:bool, wrap:bool, visible:bool }
+fn blank(cols:u64,rows:u64) -> (result:Surface) {
+    return Surface{grid:[32;1280],x:0,y:0,cols:select(cols==0,1,select(cols>128,128,cols)),
+        rows:select(rows==0,1,select(rows>10,10,rows)),mode:0,a:0,b:0,second:false,wrap:false,visible:true};
+}
+fn limit(x:u64,n:u64) -> (result:u64) {return select(x<n,x,n-1);}
+fn back(x:u64,n:u64) -> (result:u64) {return select(x<n,n,x)-n;}
+fn advance(s:Surface) -> (result:Surface) {
+    if s.y+1<s.rows {return Surface{..s,y:s.y+1,wrap:false};}
+    iterate row up_to 10 carrying block:[byte;1280]=[32;1280] {
+      iterate col up_to 128 carrying page:[byte;1280]=block {
+        let i:u64=row*128+col;
+        if i+128>=s.rows*128 {return Surface{..s,grid:page,wrap:false};}
+        next page=replace(page,i,s.grid[i+128]);
+      }
+      next block=page;
+    }
+    return s;
+}
+fn clear_span(s:Surface,lo:u64,hi:u64) -> (result:Surface) {
+    iterate row up_to 10 carrying block:[byte;1280]=s.grid {
+      iterate col up_to 128 carrying page:[byte;1280]=block {
+        let i:u64=row*128+col;
+        if lo+i>=hi || lo+i>=1280 {return Surface{..s,grid:page};}
+        next page=replace(page,lo+i,32);
+      }
+      next block=page;
+    }
+    return Surface{..s,grid:block};
+}
+fn control(s:Surface,c:byte) -> (result:Surface) {
+    let n:u64=select(s.a==0,1,s.a);
+    let col:u64=select(s.b==0,1,s.b);
+    let at:u64=s.y*128+s.x;
+    let r:Surface=Surface{..s,mode:0,wrap:false};
+    if c==72 || c==102 {return Surface{..r,x:limit(col-1,s.cols),y:limit(n-1,s.rows)};}
+    if c==65 {return Surface{..r,y:back(s.y,n)};}
+    if c==66 {return Surface{..r,y:limit(s.y+n,s.rows)};}
+    if c==67 {return Surface{..r,x:limit(s.x+n,s.cols)};}
+    if c==68 {return Surface{..r,x:back(s.x,n)};}
+    if c==71 {return Surface{..r,x:limit(n-1,s.cols)};}
+    if c==75 && s.a<=2 {return clear_span(r,select(s.a==0,at,s.y*128),select(s.a==1,at+1,s.y*128+s.cols));}
+    if c==74 && s.a<=2 {return clear_span(r,select(s.a==0,at,0),select(s.a==1,at+1,s.rows*128));}
+    return Surface{..s,mode:0};
+}
+fn step(s:Surface,c:byte) -> (result:Surface) {
+    if s.mode==3 || s.mode==4 {
+        if c==7 || (s.mode==4 && c==92) {return Surface{..s,mode:0};}
+        return Surface{..s,mode:select(c==27,4,3)};
+    }
+    if c==27 {return Surface{..s,mode:1,a:0,b:0,second:false};}
+    if s.mode==1 {
+        if c==93 || c==80 || c==94 || c==95 {return Surface{..s,mode:3};}
+        return Surface{..s,mode:select(c==91,2,0)};
+    }
+    if s.mode==2 || s.mode==5 || s.mode==6 {
+        if c>=64 && c<=126 {
+            if s.mode==5 && s.a==25 && (c==104 || c==108) {return Surface{..s,mode:0,visible:c==104};}
+            if s.mode!=2 {return Surface{..s,mode:0};}
+            return control(s,c);
+        }
+        if s.mode==6 {return s;}
+        if c==63 && !s.second && s.a==0 {return Surface{..s,mode:5};}
+        if c==59 && !s.second {return Surface{..s,second:true};}
+        if c<48 || c>57 {return Surface{..s,mode:6};}
+        let old:u64=select(s.second,s.b,s.a);
+        if old>999 {return Surface{..s,mode:6};}
+        let value:u64=old*10+(c as u64)-48;
+        return Surface{..s,a:select(s.second,s.a,value),b:select(s.second,value,s.b)};
+    }
+    if c==13 {return Surface{..s,x:0,wrap:false};}
+    if c==10 {return advance(s);}
+    if c==8 {return Surface{..s,x:back(s.x,1),wrap:false};}
+    if c==9 {return Surface{..s,x:limit((s.x/8+1)*8,s.cols),wrap:false};}
+    if c<32 || c==127 || (c>=128 && c<192) {return s;}
+    let r:Surface=select(s.wrap,Surface{..s,x:0},s);
+    if s.wrap {return step_print(advance(r),c);}
+    return step_print(s,c);
+}
+fn step_print(s:Surface,c:byte) -> (result:Surface) {
+    return Surface{..s,grid:replace(s.grid,128*s.y+s.x,select(c<127,c,63 as byte)),
+        x:limit(s.x+1,s.cols),wrap:s.x+1==s.cols};
+}
+fn feed(s:Surface,data:[byte;up_to 1024]) -> (result:Surface) {
+    if s.cols==0 || s.cols>128 || s.rows==0 || s.rows>10 || s.x>=s.cols || s.y>=s.rows || s.a>9999 || s.b>9999 || s.mode>6 {
+        return blank(s.cols,s.rows);
+    }
+    iterate i over data carrying out:Surface=s {
+        next out=step(out,data[i]);
+    }
+    return out;
+}
+fn project(data:[byte;up_to 1024]) -> (result:[byte;1280]) {
+    return feed(blank(70,10),data).grid;
+}
+
+// A captured pane has a line separator after every row, including the last.
+// Do not scroll away the first row when the capture fills the viewport.
+fn pane(data:[byte;up_to 1024],cols:u64,rows:u64) -> (result:Surface) {
+    iterate i over data carrying s:Surface=blank(cols,rows) {
+        let lf:bool=data[i]==10;
+        if lf && i+1==data.len {return s;}
+        let origin:Surface=Surface{..s,x:0,wrap:false};
+        next s=step(select(lf,origin,s),data[i]);
+    }
+    return s;
+}

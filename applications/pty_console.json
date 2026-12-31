@@ -1,0 +1,11 @@
+{
+  "schema_version": "mncs.native-application/1",
+  "application_identity": "tui.pty_console",
+  "source": "pty_console.mncs",
+  "module": "tui.pty_console",
+  "entry_function": "run",
+  "profile": "0.19",
+  "terminal": "foreground",
+  "libraries": ["."],
+  "required_capabilities": ["terminal", "process_capability"]
+}

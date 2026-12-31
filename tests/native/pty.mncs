@@ -1,0 +1,41 @@
+mncs 0.19;
+module tests.pty;
+use tui.pty as p;
+use mncs.std.process.v1 as proc;
+
+// The fixture starts with only the explicitly delegated session mncs.
+// The interactive shell is unprivileged. A second session is owned by
+// this test only after successful creation. Never close the caller's pane.
+record Audit {
+    primary:proc.ProcessResult, secondary:proc.ProcessResult,
+    other:proc.ProcessResult, resized:proc.ProcessResult,
+    before:proc.ProcessResult, after:proc.ProcessResult,
+    closed:bool, operations:bool
+}
+fn exercise(cwd:[byte;up_to 1024]) -> (result:Audit)
+    capability process_capability
+    effect process_run authorized_by process_capability
+{
+    let id:proc.ProcessResult=p.perform(cwd,0,4,[],0,0);
+    if !id.success {return Audit{primary:id,secondary:id,other:id,resized:id,before:id,after:id,closed:false,operations:false};}
+    let open:proc.ProcessResult=p.perform(cwd,1,6,[],60,8);
+    if !open.success {
+        return Audit{primary:id,secondary:open,other:open,resized:id,before:id,after:id,closed:false,operations:false};
+    }
+    let aux:proc.ProcessResult=p.perform(cwd,1,4,[],0,0);
+    // cd /tmp, then keep a foreground job running while switching panes.
+    let start:proc.ProcessResult=p.perform(cwd,0,2,[99,100,32,47,116,109,112,13,115,108,101,101,112,32,51,48,13],0,0);
+    let second:proc.ProcessResult=p.perform(cwd,1,2,[99,100,32,47,13,116,116,121,13,112,119,100,13],0,0);
+    let resize:proc.ProcessResult=p.perform(cwd,0,3,[],68,9);
+    let size:proc.ProcessResult=p.perform(cwd,0,4,[],0,0);
+    let before:proc.ProcessResult=p.perform(cwd,0,1,[],0,0);
+    let stop:proc.ProcessResult=p.perform(cwd,0,2,[3],0,0);
+    let other:proc.ProcessResult=p.perform(cwd,1,1,[],0,0);
+    let query:proc.ProcessResult=p.perform(cwd,0,2,[116,116,121,13,112,119,100,13,115,116,116,121,32,115,105,122,101,13],0,0);
+    let close:proc.ProcessResult=p.perform(cwd,1,5,[],0,0);
+    let after:proc.ProcessResult=p.perform(cwd,0,1,[],0,0);
+    return Audit{primary:id,secondary:aux,other:other,resized:size,before:before,after:after,
+        closed:close.success,operations:aux.success && start.success && second.success && resize.success &&
+        size.success && before.success && stop.success && other.success && query.success && after.success &&
+        !after.stdout_truncated && !other.stdout_truncated};
+}
