@@ -77,6 +77,7 @@ names = [
     "paint",
     "terminal_descriptor",
     "toolbar",
+    "canvas_grid",
     "scene",
     "application_event",
     "next_job",

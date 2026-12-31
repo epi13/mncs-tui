@@ -1,7 +1,7 @@
 {
   "schema": "mncs.terminal/1",
   "descriptor": 4,
-  "artifact": "sha256:8043e764f5d5debbed97935643d3abe66af9a0added227f22a2be834fa649c60",
+  "artifact": "sha256:d75ef56727134904dd7829f35eba7854c8deda2c7b39e770511aa9e5cb00fa75",
   "operations": [
     "attach",
     "extent",

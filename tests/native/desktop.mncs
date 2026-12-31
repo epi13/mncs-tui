@@ -251,3 +251,13 @@ test terminal_packet_framing() -> (result:TestResult) {
         && core.packet_wait_ms([27,91,126])==0 && core.packet_wait_ms([27,91,127])==60
         && core.packet_wait_ms(partial[0..23])==60 && core.packet_wait_ms(partial)==0,9198));
 }
+
+test canvas_grid_minimum_and_cell_edges() -> (result:TestResult) {
+    let tiny:[u64;2] = core.canvas_grid(0,0);
+    let before:[u64;2] = core.canvas_grid(132,195);
+    let after:[u64;2] = core.canvas_grid(133,196);
+    let normal:[u64;2] = core.canvas_grid(792,544);
+    return from_assertion(equals_bool(true,tiny[0]==3 && tiny[1]==8
+        && before[0]==3 && before[1]==8 && after[0]==4 && after[1]==9
+        && normal[0]==23 && normal[1]==82,9199));
+}

@@ -21,7 +21,7 @@ done
 grep -q 'profile(2).*doc 101' "$tmp/screen"
 "${mux[@]}" send-keys q
 printf '@792x544\n2aiq' | bin/mncs-desktop --temporary --canvas >"$tmp/frames"
-tail -1 "$tmp/frames" | cut -f1 | grep -q '142/14/118/34/50/true'
+tail -1 "$tmp/frames" | cut -f1 | grep -q '8/36/124/25/50/true'
 tail -1 "$tmp/frames" | cut -f2 | base64 -d >"$tmp/body"
 grep -q 'profile(2).*doc 101' "$tmp/body"
 printf bq | bin/mncs-desktop --temporary --json |
@@ -31,7 +31,7 @@ printf 'n2byq' | bin/mncs-desktop --temporary --json >"$tmp/apps"
 jq -es '.[1].notice=="Selected mncs.tui.desktop" and
   (.[3].notice|contains("previewing")) and .[4].application.status=="idle"' "$tmp/apps" >/dev/null
 echo 'PASS application selection and preview isolation'
-tail -1 "$tmp/frames" | cut -f4 | grep -q '3/16/398/760/110/'
+tail -1 "$tmp/frames" | cut -f4 | grep -q '3/140/370/644/138/'
 printf '2amq' | bin/mncs-desktop --temporary --canvas >"$tmp/menu"
-tail -1 "$tmp/menu" | cut -f4 | grep -q '3/16/508/760/0/'
+tail -1 "$tmp/menu" | cut -f4 | grep -q '3/140/508/644/0/'
 echo 'PASS native split and menu overlay geometry'

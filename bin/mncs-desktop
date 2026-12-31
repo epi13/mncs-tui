@@ -812,10 +812,10 @@ while :; do
     IFS= read -r -n 12 size || break
     [[ $size =~ ^([1-9][0-9]{1,4})x([1-9][0-9]{1,4})$ ]] || exit 2
     pixels_x=${BASH_REMATCH[1]} pixels_y=${BASH_REMATCH[2]}
-    canvas_cols=$(( (pixels_x-52)/9 ))
-    canvas_rows=$(( (BASH_REMATCH[2]-160)/18+2 ))
-    if ((canvas_rows<3)); then canvas_rows=3; fi
-    if ((canvas_cols<8)); then canvas_cols=8; fi
+    read -r canvas_rows canvas_cols < <(
+      native_request canvas_grid "[$pixels_x,$pixels_y]" |
+        jq -er 'select(length==2) | map(.integer.value) | @tsv'
+    ) || exit 1
     key=0
     continue
   fi

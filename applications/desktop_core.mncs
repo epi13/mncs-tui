@@ -312,6 +312,14 @@ fn application_event(key:u64, registered:bool, running:bool, finished:bool, allo
     return 0;
 }
 
+// Canvas text grid in rows, columns. Clamp before subtracting the
+// margins so even a smaller-than-cell resize is total on unsigned inputs.
+fn canvas_grid(width:u64, height:u64) -> (result:[u64;2]) {
+    let w:u64 = select(width < 124,124,width);
+    let h:u64 = select(height < 178,178,height);
+    return [(h-160)/18+2,(w-52)/9];
+}
+
 // The device supplies its extent. Native scene order is back to front.
 // Stable content slots: background, heading, document, terminal, status.
 record Layer { slot:u64, x:u64, y:u64, w:u64, h:u64, ink:u64, paper:u64 }
