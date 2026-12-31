@@ -63,3 +63,14 @@ def compile_entry(filename, source, target, output):
     with output.open("xb") as stream:
         stream.write(raw)
     return emitter
+
+
+def compile_display(out):
+    """Use Platform's pinned device ABI independently of its active branch."""
+    revision = "ee78e324301c116e570fd6c53d67ddb2e1ce3454"
+    source = subprocess.check_output([
+        "git", "-C", "../mncs-platform", "show", revision + ":src/platform/linux_device.mncs"
+    ])
+    target = "mncs:0.2:function:mncs.platform.linux_device.v1::device"
+    emitter = compile_entry("linux_device.mncs", source, target, out / "platform.json")
+    (out / "platform.c").write_text(emitter.emit_embedded_entry(target, require_arena_free=True))

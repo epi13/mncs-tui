@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "render.c"
+#include "display.h"
 
 typedef struct { int x,y,w,h,key; } Hit;
 static Hit hit[32];
@@ -12,7 +13,7 @@ static SDL_Window *window;
 static SDL_Surface *image;
 
 static int frame(unsigned w, unsigned h, unsigned count) {
-    if (!w || !h || w>4096 || h>2160 || count>32) return 0;
+    if (!display(FRAME,w,h,count)) return 0;
     SDL_FreeSurface(image);
     image=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_RGB888);
     if (!image) return 0;
@@ -21,8 +22,8 @@ static int frame(unsigned w, unsigned h, unsigned count) {
         uint8_t text[4096];
         unsigned x,y,width,height,ink,paper,key,n;
         if (scanf("%u %u %u %u %u %u %u %u",&x,&y,&width,&height,&ink,&paper,&key,&n)!=8 ||
-            getchar()!='\n' || n>sizeof text || x>w || y>h || width>w-x || height>h-y ||
-            ink>0xffffff || paper>0xffffff || (key && (key<32 || key>126 || key==64)) ||
+            getchar()!='\n' || n>sizeof text || !display(RECTANGLE,w,h,x,y,width,height) ||
+            !display(LAYER,ink,paper,key,n) ||
             fread(text,1,n,stdin)!=n) return 0;
         if (key) hit[hits++]=(Hit){x,y,width,height,key};
         mncs_input_7 grid={.data=text,.len=n};
@@ -40,22 +41,25 @@ static int present(void) {
     return out && SDL_BlitSurface(image,NULL,out,NULL)==0 && SDL_UpdateWindowSurface(window)==0;
 }
 static int input(SDL_Event *e) {
-    if (e->type==SDL_QUIT) return 'q';
-    if (e->type==SDL_KEYDOWN) {
-        int k=e->key.keysym.sym;
-        if (k==SDLK_UP) return 'k';
-        if (k==SDLK_DOWN) return 'j';
-        if (k=='=' && (e->key.keysym.mod & KMOD_SHIFT)) return '+';
-        if (k>=32 && k<=126 && k!='@') return k;
+    // Read only the active union member. Return and Backspace are text
+    // editing keys in Platform, but this desktop accepts commands only.
+    uint32_t key=0,mods=0,button=0,wheel=0,window_event=0;
+    switch (e->type) {
+    case SDL_KEYDOWN:
+        key=e->key.keysym.sym;
+        if (key==SDLK_RETURN || key==SDLK_BACKSPACE) return 0;
+        mods=e->key.keysym.mod;
+        break;
+    case SDL_MOUSEBUTTONDOWN: button=e->button.button; break;
+    case SDL_MOUSEWHEEL: wheel=(uint32_t)e->wheel.y; break;
+    case SDL_WINDOWEVENT: window_event=e->window.event; break;
     }
-    if (e->type==SDL_MOUSEWHEEL && e->wheel.y) return e->wheel.y>0?'k':'j';
-    if (e->type==SDL_MOUSEBUTTONDOWN) {
-        if (e->button.button==SDL_BUTTON_RIGHT) return 'm';
-        if (e->button.button==SDL_BUTTON_LEFT) for (unsigned i=hits;i;i--) {
-            Hit b=hit[i-1];
-            if (e->button.x>=b.x && e->button.x<b.x+b.w &&
-                e->button.y>=b.y && e->button.y<b.y+b.h) return b.key;
-        }
+    int action=display(SDL_EVENT,e->type,key,mods,button,wheel,window_event);
+    if (action!=POINTER_HIT) return action;
+    for (unsigned i=hits;i;i--) {
+        Hit b=hit[i-1];
+        int selected=display(HIT_TEST,e->button.x,e->button.y,b.x,b.y,b.w,b.h,b.key);
+        if (selected) return selected;
     }
     return 0;
 }
@@ -76,19 +80,17 @@ int main(int argc,char **argv) {
         SDL_Event e;
         for (;;) {
             if (!SDL_WaitEvent(&e)) goto error;
-            if (e.type==SDL_WINDOWEVENT) {
-                if (e.window.event==SDL_WINDOWEVENT_EXPOSED && !present()) goto error;
-                if (e.window.event==SDL_WINDOWEVENT_SIZE_CHANGED) {
-                    int x,y;
-                    SDL_GetWindowSize(window,&x,&y);
-                    if (x>=780 && x<=4096 && y>=390 && y<=2160 && (x!=(int)w || y!=(int)h)) {
-                        printf("@%dx%d\n",x,y);
-                        break;
-                    }
+            int k=input(&e);
+            if (k==REPAINT && !present()) goto error;
+            if (k==CHECK_EXTENT) {
+                int x,y;
+                SDL_GetWindowSize(window,&x,&y);
+                if (display(RESIZE,x,y,w,h)) {
+                    printf("@%dx%d\n",x,y);
+                    break;
                 }
             }
-            int k=input(&e);
-            if (k) { printf("%c\n",k); break; }
+            if (k>0 && k<POINTER_HIT) { printf("%c\n",k); break; }
         }
         fflush(stdout);
     }

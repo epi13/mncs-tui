@@ -11,10 +11,11 @@ if [[ ${1:-all} != --terminal ]]; then
   PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=devices:../mncs-compiler/tools python3 - "$scratch" <<'PY'
 import sys
 from pathlib import Path
-from emit import compile_entry
+from emit import compile_entry, compile_display
 path=Path('applications/raster.mncs')
 target='mncs:0.2:function:tui.raster::pixel'
 out=Path(sys.argv[1])
+compile_display(out)
 emitter=compile_entry("raster.mncs",path.read_bytes(),target,out/"render.json")
 (out/'render.c').write_text(emitter.emit_embedded_entry(target,require_arena_free=True))
 # Import one local system font as a fixed 2-bit device atlas.
@@ -31,9 +32,9 @@ for code in range(32,128):
                 data[i//4]|=((mask[y*mask.size[0]+x]+42)//85)<<(2*(i%4))
 (out/'atlas').write_bytes(data)
 PY
-  cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$scratch" devices/pixels.c -lm -o "$scratch/pixels"
-  cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$scratch" devices/screen.c -lm -l:libSDL2-2.0.so.0 -o "$scratch/screen"
-  mv "$scratch"/{render.c,render.json,atlas,pixels,screen} "$out/"
+  cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$scratch" devices/pixels.c devices/display.c -lm -o "$scratch/pixels"
+  cc -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-function -I"$scratch" devices/screen.c devices/display.c -lm -l:libSDL2-2.0.so.0 -o "$scratch/screen"
+  mv "$scratch"/{render.c,render.json,platform.c,platform.json,atlas,pixels,screen} "$out/"
 fi
 if [[ ${1:-all} != --pixels ]]; then
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=devices:../mncs-compiler/tools python3 - "$scratch" <<'PY'

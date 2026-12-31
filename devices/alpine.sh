@@ -14,8 +14,9 @@ python3 devices/compile.py "$gen"
 python3 - "$gen" <<'PY'
 import sys
 from pathlib import Path
-from emit import compile_entry
+from emit import compile_entry, compile_display
 out = Path(sys.argv[1])
+compile_display(out)
 for name, path, entry in [
     ("descriptor", Path("devices/descriptor.mncs"), "mncs.vm.descriptor.v1::authorize"),
     ("render", Path("applications/raster.mncs"), "tui.raster::pixel"),
@@ -34,7 +35,7 @@ d=$root/usr/lib
 for name in screen pixels; do
   flags=()
   if [[ $name == screen ]]; then flags+=(-lSDL2); fi
-  "${cc[@]}" -fuse-ld=lld -nostdlib -pie "$d/Scrt1.o" "$d/crti.o" "devices/$name.c" \
+  "${cc[@]}" -fuse-ld=lld -nostdlib -pie "$d/Scrt1.o" "$d/crti.o" "devices/$name.c" devices/display.c \
     "${flags[@]}" -lc -lm "$d/crtn.o" -o "$gen/$name"
 done
 cat >"$scratch/link" <<'LINK'

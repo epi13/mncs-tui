@@ -1,6 +1,10 @@
 # Resident desktop
 
 Run `bin/mncs-build-devices` in the checkout, then `bin/mncs-desktop`.
+The graphics build reads the native Linux device module from commit
+`ee78e324301c116e570fd6c53d67ddb2e1ce3454` in the sibling `mncs-platform`
+Git repository. It embeds the module for frame validation, SDL event routing,
+resize decisions and hit testing. The packaged desktop runs offline.
 An extracted package is ready to run. Linux needs Bash 5, jq, flock,
 coreutils, git, awk, sed and procps. Use a terminal with at least 32 columns for split
 content. Standard input also accepts a sequence of keystrokes without a TTY.
