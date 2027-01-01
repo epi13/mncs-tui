@@ -18,6 +18,7 @@ fn route(key:u64,console:u64,preview:u64,menu:u64,inspect:u64) -> (result:u64) {
     return key;
 }
 fn input_test() -> (result:u64) {
+    if scroll(106,0,0)!=2 || scroll(107,0,0)!=1 || scroll(106,4096,0)!=4097 || scroll(107,4096,0)!=4096 || scroll(106,2,1)!=0 || scroll(255,3,0)!=0 || scroll(106,4097,0)!=0 {return 0;}
     if route(126,0,2,1,0)!=99 || route(126,0,0,1,1)!=109 || route(126,0,0,0,1)!=105 {return 0;}
     if route(59,0,2,0,0)!=97 || route(59,1,2,0,0)!=59 || route(63,1,0,0,0)!=63 {return 0;}
     if route(82,0,0,0,0)!=114 || route(82,1,0,0,0)!=82 {return 0;}
@@ -28,4 +29,13 @@ fn input_test() -> (result:u64) {
 fn cell(cp:u64) -> (result:u64) {
     if cp>=32 && cp<=126 {return cp;}
     return 63;
+}
+
+// The accepted session ABI changes only its offset on j/k. Zero tells
+// the adapter to request a complete transition from the terminal core.
+fn scroll(key:u64, offset:u64, pending:u64) -> (result:u64) {
+    if offset>4096 || pending!=0 {return 0;}
+    if key==106 {return select(offset<4096,offset+2,4097);}
+    if key==107 {return select(offset==0,1,offset);}
+    return 0;
 }
