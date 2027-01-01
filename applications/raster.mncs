@@ -6,13 +6,18 @@ module tui.raster;
 fn blend(a:u64, b:u64, alpha:u64) -> (result:u64) {
     return ((a%256)*alpha + (b%256)*(255-alpha) + 127)/255;
 }
+// The sample kernel and the fixed-grid tile adapter share placement.
+// Axis zero is horizontal. Centered text may be clipped on either axis.
+fn origin(axis:u64, extent:u64, cells:u64, centered:u64) -> (result:u64) {
+    if centered!=1 { return select(axis==0,9,6); }
+    let size:u64 = select(axis==0,cells*9,18);
+    return (select(extent>size,extent,size)-size)/2;
+}
 fn pixel(x:u64, y:u64, w:u64, h:u64, ink:u64, paper:u64, centered:u64,
     text:[byte;up_to 4096], atlas:[byte;up_to 4096]) -> (result:u64) {
     if x >= w || y >= h { return 0; }
-    let title:bool = centered == 1;
-    let size:u64 = text.len*9;
-    let left:u64 = select(title,(select(w > size,w,size)-size)/2,9);
-    let top:u64 = select(title,(select(h > 18,h,18)-18)/2,6);
+    let left:u64 = origin(0,w,text.len,centered);
+    let top:u64 = origin(1,h,text.len,centered);
     if x < left || y < top { return paper; }
     let u:u64 = x-left;
     let v:u64 = y-top;
